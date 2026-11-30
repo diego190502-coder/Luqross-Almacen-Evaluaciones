@@ -41,6 +41,7 @@ h3{font-size:22px;margin:34px 0 4px}
 .lvl{width:6px;align-self:stretch;border-radius:3px}
 .name{font-size:20px;line-height:1.2}
 .rep{color:var(--mute);font-size:14px}
+.desc{font-size:15px;line-height:1.45;margin-top:4px;max-width:62ch}
 .chip{font-size:14px;font-weight:600;padding:4px 10px;border-radius:999px;white-space:nowrap}
 .ok{color:var(--ok);background:var(--okbg)}
 .pend{color:var(--pend);background:var(--pendbg)}
@@ -76,11 +77,11 @@ footer{border-top:1px solid var(--line);color:var(--mute);font-size:14px}
 </div>
 <nav class="jump"><a href="#puestos">Puestos</a><a href="#formatos">Formatos</a></nav>
 <h3 class="disp" id="puestos">Puestos</h3>
-<p class="sub">Ordenados según el organigrama, de Coordinación a personal operativo.</p>
+<p class="sub">Funciones principales de cada puesto del área, en el orden del organigrama. Cada descriptivo está firmado y en formato F-FHU-017.</p>
 <div class="list" id="list"></div>
 <div class="legend"><span><i style="background:var(--ink)"></i>Coordinación</span><span><i style="background:var(--red)"></i>Mando medio</span><span><i style="background:var(--blue)"></i>Supervisión</span><span><i style="background:var(--yel)"></i>Operativo</span></div>
 <h3 class="disp" id="formatos">Formatos vigentes</h3>
-<p class="sub">Código F-CLA del área de almacén. El F-CLA-008 se dio de baja el 30/11/2026.</p>
+<p class="sub">Registros y guías que usa el área en su operación diaria, con su responsable. El F-CLA-008 se dio de baja el 30/11/2026.</p>
 <div class="list" id="fmt"></div>
 </div></main>
 <footer class="band"><div class="wrap">Área de Almacén y Logística · Grupo Luqross. Consulta para auditoría; los originales firmados se resguardan en el área.</div></footer>
@@ -88,35 +89,35 @@ footer{border-top:1px solid var(--line);color:var(--mute);font-size:14px}
 {
 const ICON='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/></svg>';
 const DP=[
- ["Coordinación de Logística y Almacén","Reporta a: Gerencia","dp-coordinacion.pdf",true,"var(--ink)"],
- ["Auxiliar de almacén y logística","Reporta a: Coordinación de Logística y Almacén","dp-auxiliar-logistica.pdf",true,"var(--red)"],
- ["Analista de almacén y operaciones","Reporta a: Auxiliar de almacén y logística","dp-analista.pdf",true,"var(--red)"],
- ["Supervisor de Piso","Reporta a: Auxiliar de almacén y logística","dp-supervisor.pdf",true,"var(--blue)"],
- ["Chófer Almacenista A","Reporta a: Supervisor de Piso","dp-chofer-a.pdf",true,"var(--yel)"],
- ["Chófer Almacenista B","Reporta a: Supervisor de Piso","dp-chofer-b.pdf",true,"var(--yel)"],
- ["Auxiliar de Almacén A","Reporta a: Supervisor de Piso","dp-auxiliar-a.pdf",true,"var(--yel)"],
- ["Auxiliar de Almacén B","Reporta a: Supervisor de Piso","dp-auxiliar-b.pdf",true,"var(--yel)"]
+ ["Coordinación de Logística y Almacén","Reporta a: Gerencia","dp-coordinacion.pdf",true,"var(--ink)","Dirige la operación de logística y almacén: planeación, personal, indicadores y coordinación con otras áreas."],
+ ["Auxiliar de almacén y logística","Reporta a: Coordinación de Logística y Almacén","dp-auxiliar-logistica.pdf",true,"var(--red)","Asegura la exactitud del inventario en Odoo, coordina conteos, rutas de entrega y la documentación del área."],
+ ["Analista de almacén y operaciones","Reporta a: Auxiliar de almacén y logística","dp-analista.pdf",true,"var(--red)","Controla etiquetas, códigos QR e insumos, el archivo del almacén, la validación de pedidos y las incidencias."],
+ ["Supervisor de Piso","Reporta a: Auxiliar de almacén y logística","dp-supervisor.pdf",true,"var(--blue)","Supervisa la operación en piso: personal, salidas bajo PEPS, embarques, unidades de transporte y seguridad."],
+ ["Chófer Almacenista A","Reporta a: Supervisor de Piso","dp-chofer-a.pdf",true,"var(--yel)","Realiza entregas en unidades de carga pesada y apoya en carga, descarga y acomodo de material."],
+ ["Chófer Almacenista B","Reporta a: Supervisor de Piso","dp-chofer-b.pdf",true,"var(--yel)","Realiza entregas en ruta y apoya en carga, descarga y acomodo de material."],
+ ["Auxiliar de Almacén A","Reporta a: Supervisor de Piso","dp-auxiliar-a.pdf",true,"var(--yel)","Prepara y surte pedidos, etiqueta y acomoda material, y mantiene el orden y la limpieza del almacén."],
+ ["Auxiliar de Almacén B","Reporta a: Supervisor de Piso","dp-auxiliar-b.pdf",true,"var(--yel)","Prepara y surte pedidos, etiqueta y acomoda material, y mantiene el orden y la limpieza del almacén."]
 ];
-document.getElementById('list').innerHTML=DP.map(([n,r,f,s,c])=>`<div class="row"><span class="lvl" style="background:${c}"></span><div><div class="name disp">${n}</div><div class="rep">${r}</div></div><span class="chip ${s?'ok':'pend'}">${s?'Firmado':'Vigente · firma en proceso'}</span><a class="btn" href="/auditoria/${f}" target="_blank" rel="noopener">${ICON}Ver PDF</a></div>`).join('');
+document.getElementById('list').innerHTML=DP.map(([n,r,f,s,c,ds])=>`<div class="row"><span class="lvl" style="background:${c}"></span><div><div class="name disp">${n}</div><div class="rep">${r}</div><div class="desc">${ds}</div></div><span class="chip ${s?'ok':'pend'}">${s?'Firmado':'Vigente · firma en proceso'}</span><a class="btn" href="/auditoria/${f}" target="_blank" rel="noopener">${ICON}Ver PDF</a></div>`).join('');
 const FM=[
- ["F-CLA-001","Check list de unidades","Supervisor de Piso","f-cla-001.pdf"],
- ["F-CLA-002","Entrada de almacén anual","Auxiliar de almacén y logística","f-cla-002.pdf"],
- ["F-CLA-003","Inventario de almacén","Auxiliar de almacén y logística","f-cla-003.pdf"],
- ["F-CLA-006","Entrada centro de carga","Auxiliar de almacén y logística","f-cla-006.pdf"],
- ["F-CLA-007","Bitácora semanal de limpieza de almacén","Coordinación / Auxiliar de almacén","f-cla-007.pdf"],
- ["F-CLA-009","Salida centro de carga","Auxiliar de almacén y logística","f-cla-009.pdf"],
- ["F-CLA-010","Control de tarimas anual","Auxiliar de almacén y logística","f-cla-010.pdf"],
- ["F-CLA-012","Número de parte y especificaciones del producto","Auxiliar de almacén y logística","f-cla-012.pdf"],
- ["F-CLA-013","Layout almacén LAR","Coordinación de Logística y Almacén","f-cla-013.pdf"],
- ["F-CLA-014","Altura de tarimas almacén LAR","Auxiliar de almacén y logística","f-cla-014.pdf"],
- ["F-CLA-015","Check list semanal de orden y limpieza de unidades","Auxiliar de almacén y logística","f-cla-015.pdf"],
- ["F-CLA-016","Traspaso de material centro de carga","Auxiliar de almacén y logística","f-cla-016.pdf"],
- ["F-CLA-017","Bitácora de entrada de almacén","Auxiliar de almacén y logística","f-cla-017.pdf"],
- ["F-CLA-018","Cargo por daño a propiedad","Coordinación de Logística y Almacén","f-cla-018.pdf"],
- ["F-CLA-018","Política de ingreso al almacén","Coordinación de Logística y Almacén","politica-ingreso.pdf"],
- ["F-CLA-019","Registro de incidencias internas y externas","Auxiliar de almacén / Analista","f-cla-019.pdf"]
+ ["F-CLA-001","Check list de unidades","Supervisor de Piso","f-cla-001.pdf","Revisión de la unidad antes de salir a ruta; la valida el Supervisor de Piso."],
+ ["F-CLA-002","Entrada de almacén anual","Auxiliar de almacén y logística","f-cla-002.pdf","Registro oficial de la mercancía que entra al almacén."],
+ ["F-CLA-003","Inventario de almacén","Auxiliar de almacén y logística","f-cla-003.pdf","Reporte del conteo físico del inventario del almacén."],
+ ["F-CLA-006","Entrada centro de carga","Auxiliar de almacén y logística","f-cla-006.pdf","Registro del material que entra al centro de carga."],
+ ["F-CLA-007","Bitácora semanal de limpieza de almacén","Coordinación / Auxiliar de almacén","f-cla-007.pdf","Registro semanal de la limpieza del almacén."],
+ ["F-CLA-009","Salida centro de carga","Auxiliar de almacén y logística","f-cla-009.pdf","Registro del material que sale del centro de carga."],
+ ["F-CLA-010","Control de tarimas anual","Auxiliar de almacén y logística","f-cla-010.pdf","Control de entradas, consumo y saldo de tarimas."],
+ ["F-CLA-012","Número de parte y especificaciones del producto","Auxiliar de almacén y logística","f-cla-012.pdf","Guía de números de parte y especificaciones de cada producto."],
+ ["F-CLA-013","Layout almacén LAR","Coordinación de Logística y Almacén","f-cla-013.pdf","Distribución de zonas y ubicaciones del almacén LAR."],
+ ["F-CLA-014","Altura de tarimas almacén LAR","Auxiliar de almacén y logística","f-cla-014.pdf","Altura máxima de estiba de tarimas en el almacén LAR."],
+ ["F-CLA-015","Check list semanal de orden y limpieza de unidades","Auxiliar de almacén y logística","f-cla-015.pdf","Revisión semanal de orden y limpieza de las unidades."],
+ ["F-CLA-016","Traspaso de material centro de carga","Auxiliar de almacén y logística","f-cla-016.pdf","Registro de traspasos de material al centro de carga."],
+ ["F-CLA-017","Bitácora de entrada de almacén","Auxiliar de almacén y logística","f-cla-017.pdf","Registro de visitantes y personal externo que ingresa al almacén."],
+ ["F-CLA-018","Cargo por daño a propiedad","Coordinación de Logística y Almacén","f-cla-018.pdf","Registro del cargo por daños a la propiedad o al material."],
+ ["F-CLA-018","Política de ingreso al almacén","Coordinación de Logística y Almacén","politica-ingreso.pdf","Reglas de acceso y equipo de protección para ingresar al almacén."],
+ ["F-CLA-019","Registro de incidencias internas y externas","Auxiliar de almacén / Analista","f-cla-019.pdf","Registro y seguimiento de incidencias internas y de clientes."]
 ];
-document.getElementById('fmt').innerHTML=FM.map(([c,n,r,f])=>{const x=f.endsWith('.xlsx');return `<div class="row"><span class="lvl" style="background:var(--line)"></span><div><div class="code">${c}</div><div class="name disp">${n}</div><div class="rep">Responsable: ${r}</div></div><span></span><a class="btn${x?' alt':''}" href="/auditoria/formatos/${f}" target="_blank" rel="noopener">${ICON}${x?'Descargar Excel':'Ver PDF'}</a></div>`}).join('');
+document.getElementById('fmt').innerHTML=FM.map(([c,n,r,f,ds])=>{const x=f.endsWith('.xlsx');return `<div class="row"><span class="lvl" style="background:var(--line)"></span><div><div class="code">${c}</div><div class="name disp">${n}</div><div class="desc">${ds}</div><div class="rep">Responsable: ${r}</div></div><span></span><a class="btn${x?' alt':''}" href="/auditoria/formatos/${f}" target="_blank" rel="noopener">${ICON}${x?'Descargar Excel':'Ver PDF'}</a></div>`}).join('');
 }
 </script>
 
