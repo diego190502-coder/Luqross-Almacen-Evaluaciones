@@ -14,6 +14,8 @@ for d in ["static", "static/fotos", "static/incidencias"]:
     os.makedirs(d, exist_ok=True)
 
 app.mount("/static", StaticFiles(directory="static"), name="static")
+# Página pública de consulta para auditoría (descriptivos de puesto y formatos)
+app.mount("/auditoria", StaticFiles(directory="auditoria", html=True), name="auditoria")
 
 # ── Acceso con usuario/contraseña ───────────────────────────────────────────
 # Configúralos en Railway → Variables (APP_USER / APP_PASSWORD). Si no los
@@ -24,6 +26,9 @@ APP_PASSWORD = os.environ.get("APP_PASSWORD", "almacen2026")
 
 @app.middleware("http")
 async def proteger_con_login(request: Request, call_next):
+    # La consulta de auditoría es pública (sin usuario ni contraseña)
+    if request.url.path == "/auditoria" or request.url.path.startswith("/auditoria/"):
+        return await call_next(request)
     no_autorizado = Response(
         status_code=401,
         headers={"WWW-Authenticate": 'Basic realm="LUQROSS Automotriz"'},
