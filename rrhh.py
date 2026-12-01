@@ -569,12 +569,16 @@ def exportar_evaluaciones(anio: int, mes: int):
                 if act not in act_map: act_map[act] = []
                 act_map[act].append(val)
         act_promedios = {a: round(sum(v)/len(v)/5*100,1) for a,v in act_map.items()}
-        prom_global_bruto = round(sum(act_promedios.values())/len(act_promedios),1) if act_promedios else 0
-        # "Mejor/Peor actividad" prefieren nombrar una actividad activa actual
-        # (para no mostrar una ya desactivada); si ese mes no hay datos de
-        # ninguna activa, se cae de regreso a todas las registradas.
+        # El promedio global y el "mejor/peor actividad" solo consideran las
+        # actividades ACTUALMENTE ACTIVAS del puesto (igual que las tarjetas
+        # de la app), para que ambos números coincidan. Las calificaciones de
+        # actividades ya desactivadas NO se borran de la base de datos, solo
+        # se excluyen de este promedio; si ese mes no hay datos de ninguna
+        # actividad activa, se cae de regreso a todas las registradas.
         act_activas_upper = set(a.upper() for a in (colab.get("actividades") or []))
         act_prom_activas = {a: p for a, p in act_promedios.items() if a.upper() in act_activas_upper}
+        base_prom_global = act_prom_activas or act_promedios
+        prom_global_bruto = round(sum(base_prom_global.values())/len(base_prom_global),1) if base_prom_global else 0
         base_mejor_peor = act_prom_activas or act_promedios
         mejor = max(base_mejor_peor, key=base_mejor_peor.get) if base_mejor_peor else "—"
         peor  = min(base_mejor_peor, key=base_mejor_peor.get) if base_mejor_peor else "—"
