@@ -2754,7 +2754,10 @@ function verTarjeta() {{
     </tr>`;
   }});
 
-  const promTotal=totalScores.length>0?Math.round(totalScores.reduce((a,b)=>a+b,0)/totalScores.length):0;
+  const promBrutoTarjeta=totalScores.length>0?totalScores.reduce((a,b)=>a+b,0)/totalScores.length:0;
+  const incCountTarjeta=incidenciasDelMes(nombre, anio, mesN);
+  const penalTarjeta=incCountTarjeta*PENALIZACION_POR_INCIDENCIA_PCT;
+  const promTotal=Math.max(0, Math.round(promBrutoTarjeta - penalTarjeta));
   const colorTotal=promTotal>=80?'text-emerald-400':promTotal>=60?'text-yellow-400':'text-rose-400';
 
   document.getElementById('modal-tarjeta-body').innerHTML=`
@@ -2771,6 +2774,7 @@ function verTarjeta() {{
         <div class="ml-auto text-right">
           <p class="text-[9px] text-gray-500 uppercase font-bold">Total</p>
           <p class="text-3xl font-black ${{colorTotal}} font-custom">${{promTotal}}%</p>
+          ${{incCountTarjeta > 0 ? `<p class="text-[9px] text-rose-400 font-bold mt-0.5">−${{penalTarjeta}}% por ${{incCountTarjeta}} incidencia${{incCountTarjeta===1?'':'s'}}</p>` : ''}}
         </div>
       </div>
       <div class="bg-gray-950/60 border border-gray-800 rounded-xl overflow-hidden">
