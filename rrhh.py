@@ -583,8 +583,9 @@ def exportar_evaluaciones(anio: int, mes: int):
         descuento = round(n_inc * PENALIZACION_POR_INCIDENCIA_PCT, 1)
         prom_global = max(0, round(prom_global_bruto - descuento, 1))
         txt_descuento = f"−{descuento}%" if n_inc > 0 else "—"
+        txt_prom_global = f"{prom_global}%\n(ya con −{descuento}% de incidencias)" if n_inc > 0 else f"{prom_global}%"
 
-        vals = [colab["nombre"], ", ".join(colab.get("puestos") or []), dias, f"{prom_global}%",
+        vals = [colab["nombre"], ", ".join(colab.get("puestos") or []), dias, txt_prom_global,
                 f"{mejor} ({act_promedios.get(mejor,0):.0f}%)",
                 f"{peor} ({act_promedios.get(peor,0):.0f}%)", n_inc, txt_descuento]
         for col, v in enumerate(vals, 1):
@@ -602,9 +603,14 @@ def exportar_evaluaciones(anio: int, mes: int):
                 color = color_pct(prom_global)
                 cell.fill = PatternFill("solid", fgColor=color)
                 cell.font = Font(bold=True, color="FFFFFF", name="Calibri")
+                if n_inc > 0:
+                    cell.alignment = Alignment(horizontal="center", vertical="center", wrap_text=True)
+                    cell.font = Font(bold=True, color="FFFFFF", name="Calibri", size=9)
             if col == 8 and n_inc > 0:
                 cell.fill = PatternFill("solid", fgColor="fee2e2")
                 cell.font = Font(bold=True, color="991b1b", name="Calibri")
+        if n_inc > 0:
+            ws.row_dimensions[fila].height = 32
         fila += 1
 
     fila += 2
