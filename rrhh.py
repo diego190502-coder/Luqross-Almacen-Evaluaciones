@@ -549,7 +549,7 @@ def exportar_evaluaciones(anio: int, mes: int):
     fila += 1
 
     # Headers resumen
-    headers_res = ["Colaborador","Puesto","Días Evaluados","Promedio Global %","Mejor Actividad","Actividad con menor pct","Incidencias"]
+    headers_res = ["Colaborador","Puesto","Días Evaluados","Promedio Global %","Mejor Actividad","Actividad con menor pct","Incidencias","Descuento por Incidencias"]
     for col, h in enumerate(headers_res, 1):
         cell = ws.cell(fila, col, h)
         aplicar_estilo(cell, **estilo_header("1e40af", "dbeafe"))
@@ -580,11 +580,13 @@ def exportar_evaluaciones(anio: int, mes: int):
         peor  = min(base_mejor_peor, key=base_mejor_peor.get) if base_mejor_peor else "—"
         n_inc = inc_por_colab.get(colab["nombre"], 0)
         # Cada incidencia del mes resta puntos porcentuales al promedio global final.
-        prom_global = max(0, round(prom_global_bruto - n_inc * PENALIZACION_POR_INCIDENCIA_PCT, 1))
+        descuento = round(n_inc * PENALIZACION_POR_INCIDENCIA_PCT, 1)
+        prom_global = max(0, round(prom_global_bruto - descuento, 1))
+        txt_descuento = f"−{descuento}%" if n_inc > 0 else "—"
 
         vals = [colab["nombre"], ", ".join(colab.get("puestos") or []), dias, f"{prom_global}%",
                 f"{mejor} ({act_promedios.get(mejor,0):.0f}%)",
-                f"{peor} ({act_promedios.get(peor,0):.0f}%)", n_inc]
+                f"{peor} ({act_promedios.get(peor,0):.0f}%)", n_inc, txt_descuento]
         for col, v in enumerate(vals, 1):
             cell = ws.cell(fila, col, v)
             cell.alignment = Alignment(horizontal="center", vertical="center")
@@ -600,6 +602,9 @@ def exportar_evaluaciones(anio: int, mes: int):
                 color = color_pct(prom_global)
                 cell.fill = PatternFill("solid", fgColor=color)
                 cell.font = Font(bold=True, color="FFFFFF", name="Calibri")
+            if col == 8 and n_inc > 0:
+                cell.fill = PatternFill("solid", fgColor="fee2e2")
+                cell.font = Font(bold=True, color="991b1b", name="Calibri")
         fila += 1
 
     fila += 2
