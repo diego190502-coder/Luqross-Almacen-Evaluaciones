@@ -14,8 +14,6 @@ for d in ["static", "static/fotos", "static/incidencias"]:
     os.makedirs(d, exist_ok=True)
 
 app.mount("/static", StaticFiles(directory="static"), name="static")
-# Página pública de consulta para auditoría (descriptivos de puesto y formatos)
-app.mount("/auditoria", StaticFiles(directory="auditoria", html=True), name="auditoria")
 
 # ── Acceso con usuario/contraseña ───────────────────────────────────────────
 # Configúralos en Railway → Variables (APP_USER / APP_PASSWORD). Si no los
@@ -26,9 +24,6 @@ APP_PASSWORD = os.environ.get("APP_PASSWORD", "almacen2026")
 
 @app.middleware("http")
 async def proteger_con_login(request: Request, call_next):
-    # La consulta de auditoría es pública (sin usuario ni contraseña)
-    if request.url.path == "/auditoria" or request.url.path.startswith("/auditoria/"):
-        return await call_next(request)
     no_autorizado = Response(
         status_code=401,
         headers={"WWW-Authenticate": 'Basic realm="LUQROSS Automotriz"'},
@@ -136,7 +131,6 @@ PUESTO_ACTIVIDADES_SUGERIDAS = {
         "Verificación de documentación de entrega y firmas de conformidad",
         "Operación del montacargas",
         "Revisión del estado de la unidad y el montacargas, y reporte de incidencias",
-        "Apoyo en inventarios y conteos",
         "Limpieza y resguardo del vehículo y el montacargas",
         "Cumplimiento de normas de seguridad vial e industrial",
     ],
@@ -156,7 +150,6 @@ PUESTO_ACTIVIDADES_SUGERIDAS = {
         "Operación del montacargas para mover mercancía y tarimas",
         "Acomodo de tarimas en las áreas asignadas",
         "Verificación de condiciones de la mercancía al recibir/entregar",
-        "Apoyo en inventarios físicos y conteos cíclicos",
         "Colaboración en embalaje y preparación de pedidos",
         "Limpieza y orden de las áreas de trabajo y almacenamiento",
         "Reporte de incidencias en mercancía",
@@ -168,7 +161,6 @@ PUESTO_ACTIVIDADES_SUGERIDAS = {
         "Etiquetado correcto de productos",
         "Acomodo de tarimas con material",
         "Armado de pedidos conforme a la demanda",
-        "Apoyo en inventarios físicos y conteos cíclicos",
         "Orden y limpieza del área de trabajo",
         "Reporte de incidencias o irregularidades",
         "Uso del equipo de protección personal y los insumos del almacén",
@@ -181,7 +173,7 @@ META_LOCAL = 180
 META_PAQ   = 300
 # Puntos porcentuales que se restan del promedio global de un colaborador por
 # cada incidencia registrada en el mes que se está viendo/exportando.
-PENALIZACION_POR_INCIDENCIA_PCT = 1.0
+PENALIZACION_POR_INCIDENCIA_PCT = 0.5
 
 # ── Base de datos PostgreSQL ───────────────────────────────────────────────
 DATABASE_URL = os.environ.get("DATABASE_URL", "")
@@ -2197,9 +2189,12 @@ function renderTarjetasEquipo() {{
       const actProms = Object.entries(actMap).map(([act, vals]) => ({{
         act, pct: Math.round((vals.reduce((a,b)=>a+b,0)/vals.length/5)*100)
       }})).sort((a,b) => b.pct - a.pct);
-      const promTotal = actProms.length > 0
-        ? Math.round(actProms.reduce((a,b)=>a+b.pct,0)/actProms.length)
+      const promBruto = actProms.length > 0
+        ? actProms.reduce((a,b)=>a+b.pct,0)/actProms.length
         : 0;
+      const incCountEquipo = incidenciasDelMes(colab.nombre, anio, mes);
+      const penalEquipo = incCountEquipo * PENALIZACION_POR_INCIDENCIA_PCT;
+      const promTotal = Math.max(0, Math.round(promBruto - penalEquipo));
       const colorTotal = promTotal>=80?'text-emerald-400':promTotal>=60?'text-yellow-400':'text-rose-400';
       const filasActs = actProms.map(a => {{
         const c = a.pct>=80?'text-emerald-400':a.pct>=60?'text-yellow-400':'text-rose-400';
@@ -2223,6 +2218,7 @@ function renderTarjetasEquipo() {{
           <div class="text-right shrink-0">
             <p class="text-[9px] text-gray-500 uppercase font-bold">TOTAL</p>
             <p class="text-2xl font-black ${{colorTotal}} font-custom">${{promTotal}}%</p>
+            ${{incCountEquipo > 0 ? `<p class="text-[8px] text-rose-400 font-bold mt-0.5">−${{penalEquipo}}% por ${{incCountEquipo}} incidencia${{incCountEquipo===1?'':'s'}}</p>` : ''}}
           </div>
         </div>
         <table class="w-full border-collapse">
