@@ -2313,6 +2313,23 @@ function promedioEquipoSupervisorMes(anio, mes) {{
   return valores.length > 0 ? valores.reduce((a,b)=>a+b,0)/valores.length : null;
 }}
 
+// Ordena una lista de actividades de mayor a menor peso (jerarquía), según
+// PESOS_ACTIVIDADES_JS[puesto]. Las que no tienen peso definido se van al
+// final, en el orden en que ya estaban.
+function ordenarPorPeso(actividades, puesto) {{
+  const pesosPuesto = PESOS_ACTIVIDADES_JS[puesto] || {{}};
+  const pesosUpper = {{}};
+  Object.entries(pesosPuesto).forEach(([k,v]) => {{ pesosUpper[k.toUpperCase()] = v; }});
+  return (actividades||[]).slice().sort((a,b) => {{
+    const pa = pesosUpper[String(a).toUpperCase()];
+    const pb = pesosUpper[String(b).toUpperCase()];
+    if (pa === undefined && pb === undefined) return 0;
+    if (pa === undefined) return 1;
+    if (pb === undefined) return -1;
+    return pb - pa;
+  }});
+}}
+
 // ── Descargar Excel evaluaciones ──────────────────────────────────────────
 async function descargarExcelEval() {{
   const sel = document.getElementById('kpi-mes-selector').value;
@@ -2864,9 +2881,11 @@ function renderTablaCalendario(anio, mesN, colab) {{
   // Solo las actividades activas del colaborador — las desactivadas no se
   // muestran aquí (su historial se conserva en la base de datos y en el
   // Excel exportado puede consultarse aparte si algún día hace falta).
-  // (copia con .slice() para no mutar colab.actividades, que se reutiliza
-  // en otras funciones como marcarSeleccionadosExcelente)
-  const actividades = (colab.actividades || []).slice();
+  // Se ordenan de mayor a menor peso (jerarquía) para mostrar primero las
+  // actividades más importantes. (ordenarPorPeso ya devuelve una copia, no
+  // muta colab.actividades, que se reutiliza en otras funciones como
+  // marcarSeleccionadosExcelente)
+  const actividades = ordenarPorPeso(colab.actividades || [], (colab.puestos||[])[0] || '');
 
   // Días de la semana — sin domingos (dow=0)
   const DIAS_SEM = ['D','L','M','M','J','V','S'];
@@ -3003,8 +3022,9 @@ function verTarjeta() {{
   const mesNombre=meses[mesN-1];
 
   let filasTarjeta='';
-  // Solo las actividades activas del colaborador.
-  const actsActivas=colab.actividades||[];
+  // Solo las actividades activas del colaborador, ordenadas de mayor a
+  // menor peso (jerarquía).
+  const actsActivas=ordenarPorPeso(colab.actividades||[], (colab.puestos||[])[0] || '');
   actsActivas.forEach(act=>{{
     const pct = d && d.actPromObj[act] !== undefined ? d.actPromObj[act] : null;
     const color=pct===null?'text-gray-500':pct>=80?'text-emerald-400':pct>=60?'text-yellow-400':'text-rose-400';
