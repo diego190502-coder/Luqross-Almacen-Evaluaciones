@@ -175,6 +175,116 @@ META_PAQ   = 300
 # cada incidencia registrada en el mes que se está viendo/exportando.
 PENALIZACION_POR_INCIDENCIA_PCT = 0.5
 
+# ── Pesos por actividad (jerarquía de importancia) ────────────────────────
+# Cada puesto tiene su propia tabla de pesos (en puntos porcentuales, no
+# tienen que sumar exactamente 100 — se normalizan automáticamente al
+# calcular). Un puesto que no aparece aquí (o una actividad personalizada que
+# no está en la tabla de su puesto) se reparte con el mismo peso que el
+# promedio de las demás actividades de ese puesto, para no romper el cálculo.
+PESOS_ACTIVIDADES = {
+    "Auxiliar de almacén y logística": {
+        "Control de inventario en el ERP (entradas, salidas, ajustes, traspasos)": 20,
+        "Gestión de órdenes de compra y alta de productos en el ERP": 12,
+        "Conteos cíclicos y conciliación de inventarios": 9,
+        "Supervisión del almacenamiento y rotación de inventarios": 8.7,
+        "Validación de pedidos y organización de rutas de entrega": 8.7,
+        "Monitoreo de indicadores de desempeño del área": 8.7,
+        "Registro y seguimiento de incidencias, garantías y devoluciones": 3,
+        "Elaboración de reportes de inventario y control documental": 14,
+        "Coordinación y evaluación del personal a cargo": 16,
+    },
+    "Supervisor de Piso": {
+        "Supervisión y asignación de actividades diarias del personal": 20,
+        "Captura y validación de rutas y pedidos en el sistema": 14,
+        "Control de calidad en recepción, almacenamiento y despacho": 12.5,
+        "Orden, acomodo y control del almacén bajo metodología PEPS": 12.5,
+        "Conteos cíclicos e inventarios, y control de material obsoleto o dañado": 7.25,
+        "Coordinación de embarques y asignación de unidades de transporte": 7.25,
+        "Reportes de desempeño operativo y seguimiento de mejora continua": 12,
+        "Inspección de infraestructura, equipos y seguridad del personal": 7.25,
+        "Evaluación del desempeño del personal de almacén": 7.25,
+    },
+    "Analista de almacén y operaciones": {
+        "Control de entrada y resguardo de insumos": 11.67,
+        "Entrega de insumos al personal operativo": 24,
+        "Actualización de registros e inventarios de insumos": 11.67,
+        "Solicitud oportuna de reabastecimiento de insumos": 11.67,
+        "Apoyo en la validación de pedidos": 11.67,
+        "Registro y seguimiento de incidencias": 11.67,
+        "Organización y resguardo de documentación del área": 11.67,
+        "Apoyo en actividades administrativas": 3,
+        "Procesamiento de compras operativas y de almacén": 3,
+    },
+    "Chófer Almacenista A": {
+        "Carga y descarga de mercancía": 9,
+        "Conducción de unidad de carga pesada en ruta": 18,
+        "Entrega puntual de pedidos": 22,
+        "Verificación de documentación de entrega y firmas de conformidad": 9,
+        "Operación del montacargas": 9,
+        "Revisión del estado de la unidad y el montacargas, y reporte de incidencias": 9,
+        "Limpieza y resguardo del vehículo y el montacargas": 9,
+        "Cumplimiento de normas de seguridad vial e industrial": 15,
+    },
+    "Chófer Almacenista B": {
+        "Carga y descarga de mercancía": 7.5,
+        "Conducción de unidad de carga ligera o mediana en ruta": 18,
+        "Entrega de pedidos con verificación de documentación": 22,
+        "Recabar firmas de conformidad y entrega de documentación": 7.5,
+        "Revisión del estado físico de la unidad": 7.5,
+        "Reporte de incidencias de mercancía, unidad o documentación": 7.5,
+        "Apoyo en estiba y resguardo de mercancía": 7.5,
+        "Orden y limpieza del área de carga y la unidad": 7.5,
+        "Cumplimiento de normas de seguridad vial e industrial": 15,
+    },
+    "Auxiliar de Almacén A": {
+        "Carga, descarga y estiba segura de mercancía": 8.6,
+        "Operación del montacargas para mover mercancía y tarimas": 8.6,
+        "Acomodo de tarimas en las áreas asignadas": 8.6,
+        "Verificación de condiciones de la mercancía al recibir/entregar": 8.6,
+        "Colaboración en embalaje y preparación de pedidos": 24,
+        "Limpieza y orden de las áreas de trabajo y almacenamiento": 18,
+        "Reporte de incidencias en mercancía": 8.6,
+        "Uso del equipo de protección personal y normas de seguridad": 15,
+    },
+    "Auxiliar de Almacén B": {
+        "Carga, descarga y traslado de materiales": 9,
+        "Recepción de mercancía (cantidades y condiciones)": 9,
+        "Etiquetado correcto de productos": 20,
+        "Acomodo de tarimas con material": 9,
+        "Armado de pedidos conforme a la demanda": 20,
+        "Orden y limpieza del área de trabajo": 9,
+        "Reporte de incidencias o irregularidades": 9,
+        "Uso del equipo de protección personal y los insumos del almacén": 15,
+    },
+}
+
+def promedio_ponderado(valores: dict, puesto: str) -> float:
+    """Promedio ponderado de {actividad: valor} según PESOS_ACTIVIDADES[puesto].
+    Si el puesto no tiene tabla de pesos, o una actividad puntual no está en
+    la tabla (ej. actividad personalizada agregada a mano), se le da un peso
+    neutro (el promedio de los pesos definidos de ese puesto, o 1 si no hay
+    tabla), de forma que el cálculo nunca se rompe ni ignora datos."""
+    if not valores:
+        return 0.0
+    pesos_puesto = PESOS_ACTIVIDADES.get(puesto, {})
+    pesos_upper = {k.upper(): v for k, v in pesos_puesto.items()}
+    peso_defecto = (sum(pesos_puesto.values())/len(pesos_puesto)) if pesos_puesto else 1
+    total = 0.0
+    total_peso = 0.0
+    for act, val in valores.items():
+        p = pesos_upper.get(str(act).upper(), peso_defecto)
+        total += val * p
+        total_peso += p
+    return (total/total_peso) if total_peso else 0.0
+
+# ── Evaluación del Supervisor de Piso: también depende del equipo a cargo ──
+# El Supervisor de Piso responde por el desempeño de choferes y auxiliares,
+# así que a su promedio final se le resta un % del "hueco" (100% - promedio)
+# del equipo que supervisa.
+PUESTOS_EQUIPO_SUPERVISOR = ["Chófer Almacenista A", "Chófer Almacenista B",
+                             "Auxiliar de Almacén A", "Auxiliar de Almacén B"]
+PENALIZACION_EQUIPO_SUPERVISOR_PCT = 0.05  # 5% del hueco del equipo a cargo
+
 # ── Base de datos PostgreSQL ───────────────────────────────────────────────
 DATABASE_URL = os.environ.get("DATABASE_URL", "")
 
@@ -439,8 +549,10 @@ def update_actividades(nombre:str, body:dict):
 # ── API evaluaciones diarias ──────────────────────────────────────────────
 @app.post("/api/evaluacion")
 def guardar_eval(e: EvalDia):
-    total_vals = list(e.calificaciones.values())
-    promedio = round(sum(total_vals)/len(total_vals),2) if total_vals else 0
+    colab_row = db_fetch("SELECT puesto FROM colaboradores WHERE nombre=%s", (e.colaborador,))
+    puestos_colab = parse_lista_json(colab_row[0].get("puesto")) if colab_row else []
+    puesto_principal = puestos_colab[0] if puestos_colab else ""
+    promedio = round(promedio_ponderado(e.calificaciones, puesto_principal), 2)
     pct = round((promedio/5)*100,1)
     db_exec("""INSERT INTO evaluaciones (colaborador,anio,mes,dia,calificaciones,promedio,pct,guardado)
                VALUES (%s,%s,%s,%s,%s,%s,%s,%s)
@@ -557,12 +669,15 @@ def exportar_evaluaciones(anio: int, mes: int):
     ws.row_dimensions[fila].height = 18
     fila += 1
 
+    # ── Primera pasada: promedio ponderado (actividades activas + incidencias)
+    # de cada colaborador. Se necesita de antemano porque la evaluación del
+    # Supervisor de Piso también depende del promedio de su equipo (choferes
+    # y auxiliares) — ver segunda pasada más abajo.
+    datos_colab = {}
     for colab in colaboradores:
         evals_colab = [e for e in evals if e["colaborador"] == colab["nombre"]]
         if not evals_colab:
             continue
-        dias = len(evals_colab)
-        # Promedios por actividad
         act_map = {}
         for e in evals_colab:
             for act, val in (e.get("calificaciones") or {}).items():
@@ -578,18 +693,59 @@ def exportar_evaluaciones(anio: int, mes: int):
         act_activas_upper = set(a.upper() for a in (colab.get("actividades") or []))
         act_prom_activas = {a: p for a, p in act_promedios.items() if a.upper() in act_activas_upper}
         base_prom_global = act_prom_activas or act_promedios
-        prom_global_bruto = round(sum(base_prom_global.values())/len(base_prom_global),1) if base_prom_global else 0
+        puestos_colab = colab.get("puestos") or []
+        puesto_principal = puestos_colab[0] if puestos_colab else ""
+        # El peso por actividad (jerarquía de importancia) pondera estos
+        # promedios en vez de promediarlos parejo.
+        prom_global_bruto = round(promedio_ponderado(base_prom_global, puesto_principal), 1) if base_prom_global else 0
+        n_inc = inc_por_colab.get(colab["nombre"], 0)
+        # Cada incidencia del mes resta puntos porcentuales al promedio global final.
+        descuento_inc = round(n_inc * PENALIZACION_POR_INCIDENCIA_PCT, 1)
+        prom_sin_equipo = max(0, round(prom_global_bruto - descuento_inc, 1))
         base_mejor_peor = act_prom_activas or act_promedios
         mejor = max(base_mejor_peor, key=base_mejor_peor.get) if base_mejor_peor else "—"
         peor  = min(base_mejor_peor, key=base_mejor_peor.get) if base_mejor_peor else "—"
-        n_inc = inc_por_colab.get(colab["nombre"], 0)
-        # Cada incidencia del mes resta puntos porcentuales al promedio global final.
-        descuento = round(n_inc * PENALIZACION_POR_INCIDENCIA_PCT, 1)
-        prom_global = max(0, round(prom_global_bruto - descuento, 1))
-        txt_descuento = f"−{descuento}%" if n_inc > 0 else "—"
-        txt_prom_global = f"{prom_global}%\n(ya con −{descuento}% de incidencias)" if n_inc > 0 else f"{prom_global}%"
+        datos_colab[colab["nombre"]] = {
+            "dias": len(evals_colab), "act_promedios": act_promedios,
+            "mejor": mejor, "peor": peor, "n_inc": n_inc,
+            "descuento_inc": descuento_inc, "prom_sin_equipo": prom_sin_equipo,
+            "puestos": puestos_colab,
+        }
 
-        vals = [colab["nombre"], ", ".join(colab.get("puestos") or []), dias, txt_prom_global,
+    # Promedio del equipo a cargo del Supervisor de Piso (choferes A/B y
+    # auxiliares A/B), ya con su propio peso por actividad e incidencias.
+    valores_equipo = [d["prom_sin_equipo"] for d in datos_colab.values()
+                       if any(p in PUESTOS_EQUIPO_SUPERVISOR for p in d["puestos"])]
+    promedio_equipo_supervisor = round(sum(valores_equipo)/len(valores_equipo), 1) if valores_equipo else None
+
+    # ── Segunda pasada: construir las filas del Excel ────────────────────
+    for colab in colaboradores:
+        d = datos_colab.get(colab["nombre"])
+        if not d:
+            continue
+        dias, act_promedios, mejor, peor, n_inc, descuento_inc = (
+            d["dias"], d["act_promedios"], d["mejor"], d["peor"], d["n_inc"], d["descuento_inc"])
+        prom_global = d["prom_sin_equipo"]
+
+        # El Supervisor de Piso responde también por el desempeño de su
+        # equipo: se le resta un % del "hueco" (100% - promedio del equipo).
+        descuento_equipo = 0
+        es_supervisor = "Supervisor de Piso" in d["puestos"]
+        if es_supervisor and promedio_equipo_supervisor is not None:
+            hueco_equipo = max(0, 100 - promedio_equipo_supervisor)
+            descuento_equipo = round(hueco_equipo * PENALIZACION_EQUIPO_SUPERVISOR_PCT, 1)
+            prom_global = max(0, round(prom_global - descuento_equipo, 1))
+
+        descuento_total = round(descuento_inc + descuento_equipo, 1)
+        txt_descuento = f"−{descuento_total}%" if descuento_total > 0 else "—"
+        notas = []
+        if n_inc > 0:
+            notas.append(f"−{descuento_inc}% de incidencias")
+        if descuento_equipo > 0:
+            notas.append(f"−{descuento_equipo}% por equipo a cargo ({promedio_equipo_supervisor}%)")
+        txt_prom_global = f"{prom_global}%\n(ya con {' y '.join(notas)})" if notas else f"{prom_global}%"
+
+        vals = [colab["nombre"], ", ".join(d["puestos"]), dias, txt_prom_global,
                 f"{mejor} ({act_promedios.get(mejor,0):.0f}%)",
                 f"{peor} ({act_promedios.get(peor,0):.0f}%)", n_inc, txt_descuento]
         for col, v in enumerate(vals, 1):
@@ -607,14 +763,14 @@ def exportar_evaluaciones(anio: int, mes: int):
                 color = color_pct(prom_global)
                 cell.fill = PatternFill("solid", fgColor=color)
                 cell.font = Font(bold=True, color="FFFFFF", name="Calibri")
-                if n_inc > 0:
+                if notas:
                     cell.alignment = Alignment(horizontal="center", vertical="center", wrap_text=True)
                     cell.font = Font(bold=True, color="FFFFFF", name="Calibri", size=9)
-            if col == 8 and n_inc > 0:
+            if col == 8 and descuento_total > 0:
                 cell.fill = PatternFill("solid", fgColor="fee2e2")
                 cell.font = Font(bold=True, color="991b1b", name="Calibri")
-        if n_inc > 0:
-            ws.row_dimensions[fila].height = 32
+        if notas:
+            ws.row_dimensions[fila].height = 32 if len(notas) == 1 else 42
         fila += 1
 
     fila += 2
@@ -805,6 +961,7 @@ async def importar_excel(file: UploadFile = File(...)):
         for c in colaboradores:
             if isinstance(c.get("actividades"), str):
                 c["actividades"] = json.loads(c["actividades"])
+            c["puestos"] = parse_lista_json(c.get("puesto"))
         resumen = []
         errores = []
 
@@ -876,9 +1033,9 @@ async def importar_excel(file: UploadFile = File(...)):
 
                         if not calificaciones: continue
 
-                        # Calcular promedio y pct
-                        vals = list(calificaciones.values())
-                        promedio = round(sum(vals)/len(vals), 2)
+                        # Calcular promedio y pct (ponderado según el puesto)
+                        puesto_match = (colab_match.get("puestos") or [""])[0]
+                        promedio = round(promedio_ponderado(calificaciones, puesto_match), 2)
                         pct = round((promedio/5)*100, 1)
 
                         # Guardar en BD (upsert)
@@ -2074,6 +2231,9 @@ const META_PAQ   = {META_PAQ};
 const PENALIZACION_POR_INCIDENCIA_PCT = {PENALIZACION_POR_INCIDENCIA_PCT};
 const TIPOS_PUESTO_JS = {json.dumps(TIPOS_PUESTO)};
 const PUESTO_ACTIVIDADES_JS = {json.dumps(PUESTO_ACTIVIDADES_SUGERIDAS)};
+const PESOS_ACTIVIDADES_JS = {json.dumps(PESOS_ACTIVIDADES)};
+const PUESTOS_EQUIPO_SUPERVISOR_JS = {json.dumps(PUESTOS_EQUIPO_SUPERVISOR)};
+const PENALIZACION_EQUIPO_SUPERVISOR_PCT = {PENALIZACION_EQUIPO_SUPERVISOR_PCT};
 const COLABS_DATA = COLABS;
 const EVALS_DATA  = EVALS;
 const MESES_ES_JS = ['Enero','Febrero','Marzo','Abril','Mayo','Junio','Julio','Agosto','Septiembre','Octubre','Noviembre','Diciembre'];
@@ -2081,6 +2241,76 @@ const MESES_ES_JS = ['Enero','Febrero','Marzo','Abril','Mayo','Junio','Julio','A
 // Incidencias de un colaborador en un año/mes dado (para restar del promedio global).
 function incidenciasDelMes(nombre, anio, mes) {{
   return INCIDENCIAS_DATA.filter(i => (i.colaboradores||[]).includes(nombre) && i.anio===anio && i.mes===mes).length;
+}}
+
+// Promedio ponderado de {{actividad: valor}} según PESOS_ACTIVIDADES_JS[puesto].
+// Si el puesto no tiene tabla de pesos, o una actividad no está en la tabla,
+// se le da un peso neutro (igual al promedio de los pesos definidos de ese
+// puesto, o 1 si no hay tabla) para que el cálculo nunca se rompa.
+function promedioPonderado(valores, puesto) {{
+  const entradas = Object.entries(valores || {{}});
+  if (entradas.length === 0) return 0;
+  const pesosPuesto = PESOS_ACTIVIDADES_JS[puesto] || {{}};
+  const pesosUpper = {{}};
+  Object.entries(pesosPuesto).forEach(([k,v]) => {{ pesosUpper[k.toUpperCase()] = v; }});
+  const listaPesos = Object.values(pesosPuesto);
+  const pesoDefecto = listaPesos.length > 0 ? (listaPesos.reduce((a,b)=>a+b,0)/listaPesos.length) : 1;
+  let total = 0, totalPeso = 0;
+  entradas.forEach(([act, val]) => {{
+    const p = pesosUpper[String(act).toUpperCase()] ?? pesoDefecto;
+    total += val * p;
+    totalPeso += p;
+  }});
+  return totalPeso > 0 ? (total/totalPeso) : 0;
+}}
+
+// Promedio del mes de un colaborador: ponderado por actividad (solo activas),
+// menos la penalización por incidencias. extraCals (opcional) son días en
+// memoria aún no guardados ({{dia: {{actividad: valor}}}}) que se suman a los
+// ya guardados en EVALS_DATA (para la vista previa antes de guardar).
+function promedioMensualColab(nombre, anio, mes, extraCals) {{
+  const colab = COLABS_DATA.find(c => c.nombre === nombre);
+  if (!colab) return null;
+  const actsActivasSet = new Set((colab.actividades||[]).map(a=>a.toUpperCase()));
+  const actMap = {{}};
+  EVALS_DATA.filter(e => e.colaborador === nombre && e.anio === anio && e.mes === mes).forEach(e => {{
+    if (e.calificaciones) Object.entries(e.calificaciones).forEach(([act,val]) => {{
+      if (!actsActivasSet.has(act.toUpperCase())) return;
+      if (!actMap[act]) actMap[act] = [];
+      actMap[act].push(val);
+    }});
+  }});
+  if (extraCals) {{
+    Object.values(extraCals).forEach(cals => {{
+      Object.entries(cals).forEach(([act,val]) => {{
+        if (!actsActivasSet.has(act.toUpperCase())) return;
+        if (!actMap[act]) actMap[act] = [];
+        actMap[act].push(val);
+      }});
+    }});
+  }}
+  const actPromObj = {{}};
+  Object.entries(actMap).forEach(([act, vals]) => {{
+    actPromObj[act] = Math.round((vals.reduce((a,b)=>a+b,0)/vals.length/5)*100);
+  }});
+  const puestoPrincipal = (colab.puestos||[])[0] || '';
+  const promBruto = Object.keys(actPromObj).length > 0 ? promedioPonderado(actPromObj, puestoPrincipal) : 0;
+  const incCount = incidenciasDelMes(nombre, anio, mes);
+  const penalInc = incCount * PENALIZACION_POR_INCIDENCIA_PCT;
+  const promSinEquipo = Math.max(0, promBruto - penalInc);
+  return {{ colab, actPromObj, puestos: colab.puestos||[], incCount, penalInc, promSinEquipo }};
+}}
+
+// Promedio del equipo a cargo del Supervisor de Piso (choferes A/B y
+// auxiliares A/B) en un año/mes dado.
+function promedioEquipoSupervisorMes(anio, mes) {{
+  const valores = [];
+  COLABS_DATA.forEach(c => {{
+    if (!(c.puestos||[]).some(p => PUESTOS_EQUIPO_SUPERVISOR_JS.includes(p))) return;
+    const d = promedioMensualColab(c.nombre, anio, mes);
+    if (d) valores.push(d.promSinEquipo);
+  }});
+  return valores.length > 0 ? valores.reduce((a,b)=>a+b,0)/valores.length : null;
 }}
 
 // ── Descargar Excel evaluaciones ──────────────────────────────────────────
@@ -2189,6 +2419,11 @@ function renderTarjetasEquipo() {{
 
   setTimeout(() => {{
     container.innerHTML = '';
+
+    // Primera pasada: promedio ponderado + incidencias de cada colaborador.
+    // Se necesita de antemano porque el Supervisor de Piso también depende
+    // del promedio de su equipo (choferes y auxiliares).
+    const datos = [];
     COLABS_DATA.forEach(colab => {{
       const evsMes = EVALS_DATA.filter(e => e.colaborador === colab.nombre && e.anio === anio && e.mes === mes);
       if (evsMes.length === 0) return;
@@ -2204,13 +2439,38 @@ function renderTarjetasEquipo() {{
       const actProms = Object.entries(actMap).map(([act, vals]) => ({{
         act, pct: Math.round((vals.reduce((a,b)=>a+b,0)/vals.length/5)*100)
       }})).sort((a,b) => b.pct - a.pct);
-      const promBruto = actProms.length > 0
-        ? actProms.reduce((a,b)=>a+b.pct,0)/actProms.length
-        : 0;
+      const actPromObj = {{}};
+      actProms.forEach(a => {{ actPromObj[a.act] = a.pct; }});
+      const puestoPrincipal = (colab.puestos||[])[0] || '';
+      const promBruto = actProms.length > 0 ? promedioPonderado(actPromObj, puestoPrincipal) : 0;
       const incCountEquipo = incidenciasDelMes(colab.nombre, anio, mes);
-      const penalEquipo = incCountEquipo * PENALIZACION_POR_INCIDENCIA_PCT;
-      const promTotal = Math.max(0, Math.round(promBruto - penalEquipo));
+      const penalInc = incCountEquipo * PENALIZACION_POR_INCIDENCIA_PCT;
+      const promSinEquipo = Math.max(0, promBruto - penalInc);
+      datos.push({{ colab, actProms, incCountEquipo, penalInc, promSinEquipo, puestos: colab.puestos||[] }});
+    }});
+
+    // Promedio del equipo a cargo del Supervisor de Piso.
+    const valoresEquipo = datos.filter(d => d.puestos.some(p => PUESTOS_EQUIPO_SUPERVISOR_JS.includes(p)))
+                                .map(d => d.promSinEquipo);
+    const promedioEquipoSupervisor = valoresEquipo.length > 0
+      ? valoresEquipo.reduce((a,b)=>a+b,0)/valoresEquipo.length : null;
+
+    // Segunda pasada: renderizar tarjetas.
+    datos.forEach(d => {{
+      const {{ colab, actProms, incCountEquipo, penalInc }} = d;
+      let promTotal = d.promSinEquipo;
+      let penalEquipo = 0;
+      const esSupervisor = d.puestos.includes('Supervisor de Piso');
+      if (esSupervisor && promedioEquipoSupervisor !== null) {{
+        const huecoEquipo = Math.max(0, 100 - promedioEquipoSupervisor);
+        penalEquipo = huecoEquipo * PENALIZACION_EQUIPO_SUPERVISOR_PCT;
+        promTotal = Math.max(0, promTotal - penalEquipo);
+      }}
+      promTotal = Math.round(promTotal);
       const colorTotal = promTotal>=80?'text-emerald-400':promTotal>=60?'text-yellow-400':'text-rose-400';
+      const notas = [];
+      if (incCountEquipo > 0) notas.push(`−${{penalInc}}% por ${{incCountEquipo}} incidencia${{incCountEquipo===1?'':'s'}}`);
+      if (penalEquipo > 0) notas.push(`−${{Math.round(penalEquipo*10)/10}}% por equipo a cargo (${{Math.round(promedioEquipoSupervisor*10)/10}}%)`);
       const filasActs = actProms.map(a => {{
         const c = a.pct>=80?'text-emerald-400':a.pct>=60?'text-yellow-400':'text-rose-400';
         return `<tr class="border-b border-gray-800/50">
@@ -2233,7 +2493,7 @@ function renderTarjetasEquipo() {{
           <div class="text-right shrink-0">
             <p class="text-[9px] text-gray-500 uppercase font-bold">TOTAL</p>
             <p class="text-2xl font-black ${{colorTotal}} font-custom">${{promTotal}}%</p>
-            ${{incCountEquipo > 0 ? `<p class="text-[8px] text-rose-400 font-bold mt-0.5">−${{penalEquipo}}% por ${{incCountEquipo}} incidencia${{incCountEquipo===1?'':'s'}}</p>` : ''}}
+            ${{notas.map(n => `<p class="text-[8px] text-rose-400 font-bold mt-0.5">${{n}}</p>`).join('')}}
           </div>
         </div>
         <table class="w-full border-collapse">
@@ -2641,12 +2901,13 @@ function renderTablaCalendario(anio, mesN, colab) {{
     filas += `<tr class="hover:bg-gray-900/20 transition-colors">${{fila}}</tr>`;
   }});
 
-  // Fila promedio
+  // Fila promedio (ponderado según el puesto del colaborador)
+  const puestoPrincipalCal = (colab.puestos||[])[0] || '';
   let filaProm = `<td class="cal-cell bg-gray-900 text-yellow-500 font-black sticky left-0 z-10 text-left px-2 text-[10px] uppercase">PROMEDIO %</td>`;
   diasHabiles.forEach(({{ d }}) => {{
-    const dayScores = evalData[d] ? Object.values(evalData[d]) : [];
-    if (dayScores.length > 0) {{
-      const avg = dayScores.reduce((a,b)=>a+b,0)/dayScores.length;
+    const dayVals = evalData[d] || {{}};
+    if (Object.keys(dayVals).length > 0) {{
+      const avg = promedioPonderado(dayVals, puestoPrincipalCal);
       const pct = Math.round((avg/5)*100);
       const col = pct>=80?'text-emerald-400':pct>=60?'text-yellow-400':'text-rose-400';
       filaProm += `<td class="cal-cell bg-gray-900/60 font-black ${{col}} text-[10px]">${{pct}}%</td>`;
@@ -2687,7 +2948,7 @@ function cargarCalendarioSilencioso(anio, mesN, nombre) {{
   const diasMes = new Date(anio, mesN, 0).getDate();
   const colab = COLABS.find(c=>c.nombre===nombre);
   if(!colab) return;
-  const nActs = (colab.actividades||[]).length;
+  const puestoPrincipalCal = (colab.puestos||[])[0] || '';
   // Buscar la última fila (promedio)
   const table = document.querySelector('#cal-container table tbody');
   if(!table) return;
@@ -2695,11 +2956,11 @@ function cargarCalendarioSilencioso(anio, mesN, nombre) {{
   if(!lastRow) return;
   const cells = lastRow.querySelectorAll('td');
   for(let d=1;d<=diasMes;d++) {{
-    const dayScores = evalData[d] ? Object.values(evalData[d]) : [];
+    const dayVals = evalData[d] || {{}};
     const cell = cells[d];
     if(!cell) continue;
-    if(dayScores.length>0) {{
-      const avg=dayScores.reduce((a,b)=>a+b,0)/dayScores.length;
+    if(Object.keys(dayVals).length>0) {{
+      const avg=promedioPonderado(dayVals, puestoPrincipalCal);
       const pct=Math.round((avg/5)*100);
       cell.className=`cal-cell bg-gray-900/60 font-black text-[10px] ${{pct>=80?'text-emerald-400':pct>=60?'text-yellow-400':'text-rose-400'}}`;
       cell.innerText=pct+'%';
@@ -2734,34 +2995,18 @@ function verTarjeta() {{
   const colab = COLABS.find(c=>c.nombre===nombre);
   if (!colab) return;
 
-  // Calcular promedio por actividad de todos los días del mes
-  const actScores = {{}};
-  EVALS.filter(e=>e.colaborador===nombre&&e.anio===anio&&e.mes===mesN).forEach(e=>{{
-    Object.entries(e.calificaciones).forEach(([act,score])=>{{
-      if(!actScores[act]) actScores[act]=[];
-      actScores[act].push(score);
-    }});
-  }});
-  // Combinar con evalData en memoria
-  Object.entries(evalData).forEach(([dia,cals])=>{{
-    Object.entries(cals).forEach(([act,score])=>{{
-      if(!actScores[act]) actScores[act]=[];
-      actScores[act].push(score);
-    }});
-  }});
+  // Promedio ponderado por actividad (solo activas) + incidencias, sumando
+  // también los días en memoria aún no guardados (evalData).
+  const d = promedioMensualColab(nombre, anio, mesN, evalData);
 
   const meses=['Enero','Febrero','Marzo','Abril','Mayo','Junio','Julio','Agosto','Septiembre','Octubre','Noviembre','Diciembre'];
   const mesNombre=meses[mesN-1];
 
-  let totalScores=[];
   let filasTarjeta='';
   // Solo las actividades activas del colaborador.
   const actsActivas=colab.actividades||[];
   actsActivas.forEach(act=>{{
-    const scores=actScores[act]||[];
-    const avg=scores.length>0?scores.reduce((a,b)=>a+b,0)/scores.length:null;
-    const pct=avg!==null?Math.round((avg/5)*100):null;
-    totalScores.push(pct??0);
+    const pct = d && d.actPromObj[act] !== undefined ? d.actPromObj[act] : null;
     const color=pct===null?'text-gray-500':pct>=80?'text-emerald-400':pct>=60?'text-yellow-400':'text-rose-400';
     filasTarjeta+=`<tr class="border-b border-gray-800/60">
       <td class="py-1.5 px-2 text-[10px] font-bold text-gray-300 uppercase">${{act}}</td>
@@ -2769,11 +3014,25 @@ function verTarjeta() {{
     </tr>`;
   }});
 
-  const promBrutoTarjeta=totalScores.length>0?totalScores.reduce((a,b)=>a+b,0)/totalScores.length:0;
-  const incCountTarjeta=incidenciasDelMes(nombre, anio, mesN);
-  const penalTarjeta=incCountTarjeta*PENALIZACION_POR_INCIDENCIA_PCT;
-  const promTotal=Math.max(0, Math.round(promBrutoTarjeta - penalTarjeta));
+  const incCountTarjeta = d ? d.incCount : 0;
+  const penalTarjeta = d ? d.penalInc : 0;
+  let promTotal = d ? d.promSinEquipo : 0;
+  let penalEquipoTarjeta = 0;
+  let promedioEquipoTarjeta = null;
+  const esSupervisorTarjeta = (colab.puestos||[]).includes('Supervisor de Piso');
+  if (esSupervisorTarjeta) {{
+    promedioEquipoTarjeta = promedioEquipoSupervisorMes(anio, mesN);
+    if (promedioEquipoTarjeta !== null) {{
+      const huecoEquipoTarjeta = Math.max(0, 100 - promedioEquipoTarjeta);
+      penalEquipoTarjeta = huecoEquipoTarjeta * PENALIZACION_EQUIPO_SUPERVISOR_PCT;
+      promTotal = Math.max(0, promTotal - penalEquipoTarjeta);
+    }}
+  }}
+  promTotal = Math.round(promTotal);
   const colorTotal=promTotal>=80?'text-emerald-400':promTotal>=60?'text-yellow-400':'text-rose-400';
+  const notasTarjeta = [];
+  if (incCountTarjeta > 0) notasTarjeta.push(`−${{penalTarjeta}}% por ${{incCountTarjeta}} incidencia${{incCountTarjeta===1?'':'s'}}`);
+  if (penalEquipoTarjeta > 0) notasTarjeta.push(`−${{Math.round(penalEquipoTarjeta*10)/10}}% por equipo a cargo (${{Math.round(promedioEquipoTarjeta*10)/10}}%)`);
 
   document.getElementById('modal-tarjeta-body').innerHTML=`
     <div class="space-y-4">
@@ -2789,7 +3048,7 @@ function verTarjeta() {{
         <div class="ml-auto text-right">
           <p class="text-[9px] text-gray-500 uppercase font-bold">Total</p>
           <p class="text-3xl font-black ${{colorTotal}} font-custom">${{promTotal}}%</p>
-          ${{incCountTarjeta > 0 ? `<p class="text-[9px] text-rose-400 font-bold mt-0.5">−${{penalTarjeta}}% por ${{incCountTarjeta}} incidencia${{incCountTarjeta===1?'':'s'}}</p>` : ''}}
+          ${{notasTarjeta.map(n => `<p class="text-[9px] text-rose-400 font-bold mt-0.5">${{n}}</p>`).join('')}}
         </div>
       </div>
       <div class="bg-gray-950/60 border border-gray-800 rounded-xl overflow-hidden">
