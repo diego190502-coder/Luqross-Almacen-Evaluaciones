@@ -4,4 +4,5 @@ python-multipart
 pandas
 openpyxl
 psycopg2-binary
-python-docx
+reportlab
+Pillow
