@@ -356,6 +356,205 @@ PUESTOS_EQUIPO_SUPERVISOR = ["Chófer Almacenista A", "Chófer Almacenista B",
                              "Auxiliar de Almacén A", "Auxiliar de Almacén B"]
 PENALIZACION_EQUIPO_SUPERVISOR_PCT = 0.05  # 5% del hueco del equipo a cargo
 
+# ── Checklists digitales (formatos oficiales F-CLA-xxx) ────────────────────
+# Cada formato define cómo se dibuja el formulario (móvil, pensado para
+# llenarse parado en el almacén) y cómo se genera el Word que se descarga
+# para enviarlo por correo — igual que ya se hace a mano con el F-CLA-021.
+# "tipo":
+#   checklist2  → dos opciones por renglón (ej. SE REALIZÓ / NO SE REALIZÓ)
+#   checklist4  → cuatro opciones por renglón (SI / NO / N/A / OTRO)
+#   tabla       → encabezado + filas que se van agregando (número de parte, cantidad, etc.)
+#   conteo      → encabezado + grupos de conteos numéricos + notas
+CHECKLISTS_SCHEMA = {
+    "F-CLA-001": {
+        "nombre": "Check List Unidades (recepción y entrega vehicular)",
+        "tipo": "checklist4",
+        "opciones": ["SI", "NO", "N/A", "OTRO"],
+        "header": [
+            {"key": "unidad", "label": "Unidad", "tipo": "texto"},
+            {"key": "marca", "label": "Marca", "tipo": "texto"},
+            {"key": "modelo", "label": "Modelo", "tipo": "texto"},
+            {"key": "odometro", "label": "Odómetro", "tipo": "texto"},
+        ],
+        "secciones": [
+            {"titulo": "MOTOR", "items": ["Nivel aceite", "Nivel anticongelante", "Filtro aceite", "Filtro aire", "Filtro gasolina", "Nivel líquido de freno"]},
+            {"titulo": "ACCESORIOS", "items": ["Gato", "Extintor", "Llave de tuercas", "Triángulo", "Chaleco reflejante", "Casco"]},
+            {"titulo": "INTERIOR", "items": ["Aire acondicionado", "Radio", "Bocinas", "Cinturones de seguridad", "Tapetes", "Asientos"]},
+            {"titulo": "LUCES", "items": ["Bajas", "Altas", "Neblineros", "Luz freno", "Luz reversa", "Direccionales", "Intermitentes"]},
+            {"titulo": "LLANTAS", "items": ["Llanta 1", "Llanta 2", "Llanta 3", "Llanta 4", "Llanta refacción", "Rines"]},
+            {"titulo": "EXTERIOR", "items": ["Parabrisas", "Antena de radio", "Limpiaparabrisas", "Espejos laterales", "Placa delantera", "Placa trasera", "Tapón de gasolina"]},
+        ],
+    },
+    "F-CLA-009": {
+        "nombre": "Salida de Material — Centro de Carga",
+        "tipo": "tabla",
+        "header": [{"key": "fecha", "label": "Fecha", "tipo": "fecha"}],
+        "columnas": [
+            {"key": "numero_parte", "label": "Número de parte", "tipo": "texto"},
+            {"key": "cantidad", "label": "Cantidad", "tipo": "numero"},
+            {"key": "estatus", "label": "Estatus", "tipo": "select", "opciones": ["Bueno", "Dañado", "Incompleto", "Otro"]},
+            {"key": "destino", "label": "Destino", "tipo": "texto"},
+        ],
+        "firma": "Firma de quien entrega",
+    },
+    "F-CLA-010": {
+        "nombre": "Control de Tarimas (captura diaria)",
+        "tipo": "conteo",
+        "nota": "Captura rápida del día. El acumulado mensual completo se sigue manejando en el Excel maestro.",
+        "header": [{"key": "fecha", "label": "Fecha", "tipo": "fecha"}],
+        "grupos": [
+            {"titulo": "Tarimas utilizadas hoy", "campos": [
+                {"key": "ut_grande", "label": "Grande"}, {"key": "ut_mediana", "label": "Mediana"}, {"key": "ut_chica", "label": "Chica"},
+            ]},
+            {"titulo": "Tarimas dañadas", "campos": [
+                {"key": "dan_grande", "label": "Grande"}, {"key": "dan_mediana", "label": "Mediana"}, {"key": "dan_chica", "label": "Chica"},
+            ]},
+        ],
+        "notas": True,
+    },
+    "F-CLA-015": {
+        "nombre": "Check List Semanal Orden-Limpieza Unidades",
+        "tipo": "checklist2",
+        "opciones": ["SE REALIZÓ", "NO SE REALIZÓ"],
+        "header": [
+            {"key": "unidad", "label": "Unidad", "tipo": "texto"},
+            {"key": "operador", "label": "Operador", "tipo": "texto"},
+        ],
+        "secciones": [
+            {"titulo": "1. CABINA INTERIOR", "items": [
+                "Piso y alfombras libres de basura, polvo y lodo.",
+                "Asientos y vestiduras limpias y sin manchas visibles.",
+                "Tablero, volante y controles libres de polvo.",
+                "Compartimientos y guantera ordenados y libres de objetos innecesarios.",
+                "Ventanas, espejos y parabrisas (por dentro) limpios.",
+            ]},
+            {"titulo": "2. CAJA / ÁREA DE CARGA (INTERIOR)", "items": [
+                "Compartimientos y guantera ordenados y libres de objetos innecesarios.",
+                "Paredes internas de la caja/contenedor limpias (sin marcas de lodo o grasa).",
+                "Herramientas de apoyo (gatos, llaves) guardadas en su lugar y limpias.",
+            ]},
+            {"titulo": "3. CARROCERÍA (EXTERIOR)", "items": [
+                "Carrocería lavada o limpiada (libre de lodo, polvo excesivo o suciedad visible).",
+                "Faros, luces traseras y direccionales limpios y visibles.",
+                "Rines y llantas (laterales) limpias de lodo seco o excesivo.",
+            ]},
+            {"titulo": "4. DOCUMENTACIÓN Y SEGURIDAD (ORDEN)", "items": [
+                "Toda la documentación de la unidad (copias) organizada y accesible.",
+                "Extintor y equipo de emergencia limpios y visibles.",
+            ]},
+        ],
+    },
+    "F-CLA-016": {
+        "nombre": "Traspaso de Material — Centro de Carga",
+        "tipo": "tabla",
+        "header": [{"key": "fecha", "label": "Fecha", "tipo": "fecha"}],
+        "columnas": [
+            {"key": "numero_parte", "label": "Número de parte", "tipo": "texto"},
+            {"key": "numero_parte_2", "label": "Número de parte II", "tipo": "texto"},
+            {"key": "origen", "label": "Origen", "tipo": "texto"},
+            {"key": "cantidad", "label": "Cantidad", "tipo": "numero"},
+        ],
+        "firma": "Firma de quien entrega",
+    },
+}
+
+def generar_checklist_docx(codigo, schema, datos, nombre_usuario):
+    """Genera el Word descargable de un checklist lleno, con el mismo
+    espíritu del F-CLA-021: se llena, se genera el documento y la persona
+    lo manda por correo a quien corresponda — la app no manda el correo."""
+    from docx import Document
+    from docx.shared import Pt, RGBColor
+    from docx.enum.text import WD_ALIGN_PARAGRAPH
+
+    doc = Document()
+    p = doc.add_paragraph()
+    r = p.add_run("LUQROSS AUTOMOTRIZ")
+    r.bold = True; r.font.size = Pt(16); r.font.color.rgb = RGBColor(0x05, 0x07, 0x0A)
+
+    p2 = doc.add_paragraph()
+    r2 = p2.add_run(schema["nombre"])
+    r2.bold = True; r2.font.size = Pt(13)
+
+    p3 = doc.add_paragraph()
+    r3 = p3.add_run(f"Código: {codigo}   ·   Generado: {datetime.now().strftime('%d/%m/%Y %H:%M')}")
+    r3.font.size = Pt(9); r3.font.color.rgb = RGBColor(0x6B, 0x72, 0x80)
+
+    doc.add_paragraph()
+    for campo in schema.get("header", []):
+        val = (datos.get("header") or {}).get(campo["key"], "")
+        hp = doc.add_paragraph()
+        hr1 = hp.add_run(f"{campo['label']}: ")
+        hr1.bold = True
+        hp.add_run(str(val or "—"))
+
+    tipo = schema["tipo"]
+    if tipo in ("checklist2", "checklist4"):
+        doc.add_paragraph()
+        for si, seccion in enumerate(schema["secciones"], 1):
+            hp = doc.add_paragraph()
+            hr = hp.add_run(seccion["titulo"])
+            hr.bold = True; hr.font.size = Pt(11); hr.font.color.rgb = RGBColor(0x1D, 0x9B, 0xD7)
+            for ii, item in enumerate(seccion["items"], 1):
+                clave = f"{si}.{ii}"
+                resp = ((datos.get("items") or {}).get(clave) or {})
+                valor = resp.get("valor") or "—"
+                obs = resp.get("obs") or ""
+                lp = doc.add_paragraph(style="List Bullet")
+                lr1 = lp.add_run(f"{clave}  {item}  →  ")
+                lr2 = lp.add_run(valor)
+                lr2.bold = True
+                if obs:
+                    lp.add_run(f"   (Obs: {obs})")
+    elif tipo == "tabla":
+        doc.add_paragraph()
+        columnas = schema["columnas"]
+        filas = datos.get("filas") or []
+        table = doc.add_table(rows=1, cols=len(columnas))
+        table.style = "Light Grid Accent 1"
+        hdr_cells = table.rows[0].cells
+        for i, col in enumerate(columnas):
+            hdr_cells[i].text = col["label"]
+            for run in hdr_cells[i].paragraphs[0].runs:
+                run.bold = True
+        for fila in filas:
+            if not any(str(fila.get(col["key"], "") or "").strip() for col in columnas):
+                continue
+            row_cells = table.add_row().cells
+            for i, col in enumerate(columnas):
+                row_cells[i].text = str(fila.get(col["key"], "") or "")
+        if schema.get("firma"):
+            doc.add_paragraph()
+            doc.add_paragraph(f"{schema['firma']}: ________________________________")
+    elif tipo == "conteo":
+        doc.add_paragraph()
+        conteo = datos.get("conteo") or {}
+        for grupo in schema.get("grupos", []):
+            hp = doc.add_paragraph()
+            hr = hp.add_run(grupo["titulo"])
+            hr.bold = True; hr.font.color.rgb = RGBColor(0x1D, 0x9B, 0xD7)
+            for campo in grupo["campos"]:
+                doc.add_paragraph(f"   {campo['label']}: {conteo.get(campo['key'], '') or 0}", style="List Bullet")
+        if schema.get("notas"):
+            doc.add_paragraph()
+            np_ = doc.add_paragraph()
+            npr = np_.add_run("Notas: ")
+            npr.bold = True
+            np_.add_run(datos.get("notas") or "—")
+
+    doc.add_paragraph()
+    doc.add_paragraph()
+    fp = doc.add_paragraph()
+    fr = fp.add_run(f"Llenado por: {nombre_usuario or '—'}")
+    fr.italic = True; fr.font.size = Pt(9); fr.font.color.rgb = RGBColor(0x6B, 0x72, 0x80)
+    np2 = doc.add_paragraph()
+    np2r = np2.add_run("Recuerda enviar este documento por correo a quien corresponda el mismo día.")
+    np2r.italic = True; np2r.font.size = Pt(9); np2r.font.color.rgb = RGBColor(0x6B, 0x72, 0x80)
+
+    buffer = io.BytesIO()
+    doc.save(buffer)
+    buffer.seek(0)
+    return buffer
+
 # ── Base de datos PostgreSQL ───────────────────────────────────────────────
 DATABASE_URL = os.environ.get("DATABASE_URL", "")
 
@@ -445,6 +644,13 @@ def init_db():
             rol TEXT NOT NULL DEFAULT 'equipo',
             puestos_equipo JSONB DEFAULT '[]'::jsonb,
             activo BOOLEAN DEFAULT TRUE,
+            creado TEXT
+        );
+        CREATE TABLE IF NOT EXISTS checklists_registro (
+            id SERIAL PRIMARY KEY,
+            codigo TEXT,
+            usuario TEXT,
+            datos JSONB,
             creado TEXT
         );
     """)
@@ -1144,6 +1350,27 @@ def exportar_evaluaciones(anio: int, mes: int, request: Request):
         headers={"Content-Disposition": f"attachment; filename={nombre_archivo}"}
     )
 
+# ── API checklists digitales (F-CLA-xxx) ────────────────────────────────────
+@app.post("/api/checklist/{codigo}")
+def generar_checklist(codigo: str, body: dict, request: Request):
+    schema = CHECKLISTS_SCHEMA.get(codigo)
+    if not schema:
+        raise HTTPException(404, "Ese formato no existe.")
+    usuario_act = usuario_actual(request)
+    try:
+        db_exec("INSERT INTO checklists_registro (codigo, usuario, datos, creado) VALUES (%s,%s,%s,%s)",
+                (codigo, usuario_act.get("nombre"), json.dumps(body),
+                 datetime.now().strftime("%d/%m/%Y %H:%M")))
+    except Exception as ex:
+        print(f"⚠ Error guardando checklist {codigo}: {ex}")
+    buffer = generar_checklist_docx(codigo, schema, body, usuario_act.get("nombre"))
+    nombre_archivo = f"{codigo}_{datetime.now().strftime('%Y%m%d_%H%M')}.docx"
+    return StreamingResponse(
+        buffer,
+        media_type="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+        headers={"Content-Disposition": f'attachment; filename="{nombre_archivo}"'},
+    )
+
 @app.get("/api/evaluaciones/{nombre}/{anio}/{mes}")
 def get_eval_mes(nombre:str,anio:int,mes:int):
     rows = db_fetch("SELECT * FROM evaluaciones WHERE colaborador=%s AND anio=%s AND mes=%s",
@@ -1588,6 +1815,42 @@ def pagina(request: Request):
   </div>
 </div>'''
 
+    # ── Apartado CHECKLISTS (visible para todos los que tienen sesión) ──────
+    tab_checklists_html = f'''
+<div id="tab-checklists" class="tab-content hidden space-y-4">
+  <div class="bg-gray-900/20 border border-gray-800/50 backdrop-blur-sm rounded-2xl p-5 shadow-2xl">
+    <h3 class="text-xs font-bold text-emerald-400 font-custom uppercase mb-1">Checklists y formatos del almacén</h3>
+    <p class="text-[10px] text-gray-500">Llénalos desde tu celular o tablet, parado en el almacén. Al terminar se genera el Word listo para mandar por correo — la app no lo envía, tú lo mandas, igual que con el F-CLA-021.</p>
+  </div>
+  <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+    {"".join([f"""
+    <button onclick="abrirChecklist('{codigo}')" class="text-left bg-gray-900/30 border border-gray-800 rounded-2xl p-5 shadow hover:border-yellow-500/40 hover:bg-gray-900/50 transition-all duration-200 group">
+      <p class="text-[9px] text-yellow-500/70 font-bold uppercase tracking-wider">{codigo}</p>
+      <p class="text-sm font-black text-white group-hover:text-yellow-400 transition-colors mt-1">{s['nombre']}</p>
+      <p class="text-[9px] text-gray-500 mt-2 uppercase font-bold">Llenar →</p>
+    </button>""" for codigo, s in CHECKLISTS_SCHEMA.items()])}
+  </div>
+</div>
+
+<!-- MODAL checklist dinámico -->
+<div id="modal-checklist" class="hidden fixed inset-0 z-50 bg-gray-950/95 backdrop-blur-sm flex items-start sm:items-center justify-center p-0 sm:p-4 overflow-y-auto">
+  <div class="bg-gray-900 sm:border sm:border-gray-800 sm:rounded-2xl p-4 sm:p-6 w-full sm:max-w-2xl min-h-screen sm:min-h-0 space-y-4">
+    <div class="flex justify-between items-start sticky top-0 bg-gray-900 pb-2 z-10 border-b border-gray-800">
+      <div>
+        <p id="checklist-codigo-label" class="text-[9px] text-yellow-500/70 font-bold uppercase tracking-wider"></p>
+        <h3 id="checklist-titulo" class="text-sm font-bold text-white font-custom uppercase"></h3>
+      </div>
+      <button onclick="document.getElementById('modal-checklist').classList.add('hidden')" class="text-gray-500 hover:text-white font-bold text-xl leading-none p-2">✕</button>
+    </div>
+    <div id="checklist-form-body" class="space-y-4"></div>
+    <div class="sticky bottom-0 bg-gray-900 pt-3 border-t border-gray-800 flex flex-col gap-2">
+      <button id="btn-generar-checklist" onclick="enviarChecklist()" class="w-full bg-yellow-500 hover:bg-yellow-400 text-gray-950 font-black py-3.5 rounded-xl text-sm uppercase font-custom tracking-wider transition-colors">Generar documento</button>
+      <p class="text-[9px] text-gray-600 text-center">Se descarga un Word — ábrelo y mándalo por correo a quien corresponda.</p>
+      <div id="res-checklist" class="hidden p-2 text-center text-xs font-bold rounded-xl"></div>
+    </div>
+  </div>
+</div>'''
+
     # "_activos": para registrar cosas NUEVAS (evaluación, incidencia, horas) — solo colaboradores activos.
     # "_todos": para filtros/análisis histórico — incluye también a los desactivados, para no perder su historial.
     opts_colab_activos="".join([f'<option value="{c["nombre"]}">{c["nombre"]}</option>' for c in colaboradores_activos])
@@ -1984,6 +2247,25 @@ input[type=range]{{accent-color:#FCDB07;}}
   </div>
 </div>
 
+<!-- MODAL Modo Enfoque: evaluación diaria operador por operador, pantalla completa, pensado para tocar con el dedo -->
+<div id="modal-enfoque" class="hidden fixed inset-0 z-50 bg-gray-950 flex flex-col">
+  <div class="shrink-0 border-b border-gray-800 p-4 flex items-center justify-between gap-3">
+    <div class="flex items-center gap-3 flex-1 min-w-0">
+      <button onclick="cerrarModoEnfoque()" class="text-gray-500 hover:text-white font-bold text-xl leading-none p-2 shrink-0">✕</button>
+      <div class="min-w-0">
+        <p class="text-[9px] text-blue-400 uppercase font-bold tracking-wider">Modo Enfoque</p>
+        <p id="enfoque-progreso" class="text-[10px] text-gray-500 truncate">Colaborador 1 de 1</p>
+      </div>
+    </div>
+    <input type="date" id="enfoque-fecha" onchange="cambiarFechaEnfoque()" class="bg-gray-900 border border-gray-700 text-white text-xs rounded-lg px-2 py-2 outline-none focus:border-yellow-500 shrink-0">
+  </div>
+  <div id="enfoque-body" class="flex-1 overflow-y-auto p-4 space-y-4"></div>
+  <div class="shrink-0 border-t border-gray-800 p-4 bg-gray-950 flex gap-3">
+    <button onclick="enfoquePaso(-1)" id="enfoque-btn-atras" class="flex-1 bg-gray-800 hover:bg-gray-700 text-gray-300 font-black py-3.5 rounded-xl text-xs uppercase font-custom tracking-wider transition-colors">← Anterior</button>
+    <button onclick="enfoqueGuardarYSiguiente()" id="enfoque-btn-siguiente" class="flex-[2] bg-blue-600 hover:bg-blue-500 text-white font-black py-3.5 rounded-xl text-xs uppercase font-custom tracking-wider transition-colors">Guardar y Siguiente →</button>
+  </div>
+</div>
+
 <!-- MODAL agregar/editar colaborador -->
 <div id="modal-colab" class="hidden fixed inset-0 z-50 bg-gray-950/90 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto">
   <div class="bg-gray-900 border border-gray-800 rounded-2xl p-6 w-full max-w-lg space-y-4 my-4">
@@ -2046,6 +2328,7 @@ input[type=range]{{accent-color:#FCDB07;}}
       <button onclick="switchTab('kpi')" id="btn-kpi" class="tab-btn">KPIs</button>
       <button onclick="switchTab('horas')" id="btn-horas" class="tab-btn">REGISTRO DE HORAS</button>
       <button onclick="switchTab('colaboradores')" id="btn-colaboradores" class="tab-btn">COLABORADORES</button>
+      <button onclick="switchTab('checklists')" id="btn-checklists" class="tab-btn">CHECKLISTS</button>
       {btn_configuracion_html}
     </div>
   </div>
@@ -2098,6 +2381,17 @@ input[type=range]{{accent-color:#FCDB07;}}
 
 <!-- ══ TAB EVALUACIÓN DIARIA ══════════════════════════════════════════ -->
 <div id="tab-evaluacion" class="tab-content hidden space-y-4">
+
+  <!-- Modo Enfoque: evaluación diaria rápida, operador por operador, pensada para celular/tablet en el almacén -->
+  <div class="bg-gradient-to-r from-blue-950/40 to-gray-900/20 border border-blue-500/30 backdrop-blur-sm rounded-2xl p-5 shadow-2xl flex flex-col md:flex-row md:items-center gap-4">
+    <div class="flex-1">
+      <h3 class="text-xs font-bold text-blue-300 font-custom uppercase mb-1">🎯 Modo Enfoque — Evaluación diaria rápida</h3>
+      <p class="text-[10px] text-gray-400">Va mostrando a tus colaboradores uno por uno, con botones grandes para calificar cada actividad de hoy. Pensado para hacerlo parado, desde el celular o la tablet, sin estar sentado frente a una PC.</p>
+    </div>
+    <button onclick="abrirModoEnfoque()" class="bg-blue-600 hover:bg-blue-500 text-white font-black px-8 py-3.5 rounded-xl text-xs uppercase font-custom tracking-wider transition-colors whitespace-nowrap shadow-md shrink-0">
+      Empezar
+    </button>
+  </div>
 
   <!-- Importar Excel -->
   <div class="bg-gray-900/20 border border-gray-800/50 backdrop-blur-sm rounded-2xl p-5 shadow-2xl">
@@ -2547,6 +2841,8 @@ input[type=range]{{accent-color:#FCDB07;}}
   </div>
 </div>
 
+{tab_checklists_html}
+
 {tab_configuracion_html}
 
 </div><!-- /main -->
@@ -2570,6 +2866,8 @@ const ES_ADMIN = {json.dumps(es_admin)};
 const COLABS_DATA = COLABS;
 const EVALS_DATA  = EVALS;
 const MESES_ES_JS = ['Enero','Febrero','Marzo','Abril','Mayo','Junio','Julio','Agosto','Septiembre','Octubre','Noviembre','Diciembre'];
+const ESCALA_JS = {json.dumps(ESCALA)};
+const CHECKLISTS_SCHEMA_JS = {json.dumps(CHECKLISTS_SCHEMA, ensure_ascii=False)};
 
 // Incidencias de un colaborador en un año/mes dado (para restar del promedio global).
 function incidenciasDelMes(nombre, anio, mes) {{
@@ -2661,6 +2959,365 @@ function ordenarPorPeso(actividades, puesto) {{
     if (pb === undefined) return -1;
     return pb - pa;
   }});
+}}
+
+// ── Utilitario: escapar texto para insertarlo seguro en HTML ───────────────
+function escAttr(str) {{
+  return String(str).replace(/&/g,'&amp;').replace(/"/g,'&quot;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/'/g,'&#39;');
+}}
+
+// ── Modo Enfoque: evaluación diaria rápida, operador por operador, pensada
+// para hacerse parado en el almacén desde el celular o la tablet ──────────
+let enfoque = {{ colabs: [], idx: 0, fecha: '', ratings: {{}} }};
+
+function enfoqueParseFecha() {{
+  const [y, m, d] = enfoque.fecha.split('-').map(Number);
+  return {{ anio: y, mes: m, dia: d }};
+}}
+
+function enfoquePrecargar(nombre) {{
+  const {{ anio, mes, dia }} = enfoqueParseFecha();
+  const reg = EVALS_DATA.find(e => e.colaborador === nombre && e.anio === anio && e.mes === mes && e.dia === dia);
+  enfoque.ratings[nombre] = reg ? Object.assign({{}}, reg.calificaciones || {{}}) : {{}};
+}}
+
+function abrirModoEnfoque() {{
+  enfoque.colabs = COLABS_DATA.filter(c => c.activo !== false);
+  if (!enfoque.colabs.length) {{ alert('No hay colaboradores activos para evaluar.'); return; }}
+  const hoy = new Date();
+  const pad = n => String(n).padStart(2, '0');
+  enfoque.fecha = `${{hoy.getFullYear()}}-${{pad(hoy.getMonth()+1)}}-${{pad(hoy.getDate())}}`;
+  document.getElementById('enfoque-fecha').value = enfoque.fecha;
+  enfoque.idx = 0;
+  enfoque.ratings = {{}};
+  enfoque.colabs.forEach(c => enfoquePrecargar(c.nombre));
+  document.getElementById('modal-enfoque').classList.remove('hidden');
+  renderEnfoque();
+}}
+
+function cerrarModoEnfoque() {{
+  document.getElementById('modal-enfoque').classList.add('hidden');
+}}
+
+function cambiarFechaEnfoque() {{
+  enfoque.fecha = document.getElementById('enfoque-fecha').value;
+  enfoque.colabs.forEach(c => enfoquePrecargar(c.nombre));
+  renderEnfoque();
+}}
+
+function renderEnfoque() {{
+  const colab = enfoque.colabs[enfoque.idx];
+  const total = enfoque.colabs.length;
+  document.getElementById('enfoque-progreso').innerText = `Colaborador ${{enfoque.idx+1}} de ${{total}} — ${{colab.nombre}}`;
+  const puesto = (colab.puestos || [])[0] || '';
+  const acts = ordenarPorPeso(colab.actividades || [], puesto);
+  const ratingsColab = enfoque.ratings[colab.nombre] || {{}};
+
+  let filas = '';
+  if (!acts.length) {{
+    filas = `<p class="text-[11px] text-gray-500 text-center py-6">Este colaborador no tiene actividades asignadas.</p>`;
+  }} else {{
+    acts.forEach((act, ai) => {{
+      const actual = ratingsColab[act];
+      let botones = '';
+      for (let s = 0; s <= 5; s++) {{
+        const activoCls = actual === s ? 'ring-2 ring-white scale-105' : 'opacity-50 hover:opacity-100';
+        botones += `<button data-act-idx="${{ai}}" data-score="${{s}}" class="btn-enfoque-cal flex-1 py-3 rounded-lg text-sm font-black score-badge-${{s}} transition-all ${{activoCls}}">${{s}}</button>`;
+      }}
+      filas += `
+        <div class="bg-gray-900/40 border border-gray-800 rounded-xl p-3 space-y-2">
+          <p class="text-xs font-bold text-gray-200 uppercase">${{escAttr(act)}}</p>
+          <div class="flex gap-1.5">${{botones}}</div>
+          <p class="text-[9px] text-gray-500 text-center">${{actual !== undefined ? ESCALA_JS[actual] : 'Sin calificar'}}</p>
+        </div>`;
+    }});
+  }}
+
+  document.getElementById('enfoque-body').innerHTML = `
+    <div class="flex items-center gap-3 mb-2">
+      <img src="/foto-colaborador/${{encodeURIComponent(colab.nombre)}}" onerror="this.style.display='none';this.nextElementSibling.style.display='flex'"
+        class="w-14 h-14 rounded-xl object-cover border-2 border-blue-500/40 shadow">
+      <div class="w-14 h-14 rounded-xl bg-blue-500/10 border-2 border-blue-500/30 items-center justify-center text-blue-400 font-black text-xl hidden">${{colab.nombre[0].toUpperCase()}}</div>
+      <div>
+        <p class="text-base font-black text-white uppercase font-custom">${{escAttr(colab.nombre)}}</p>
+        <p class="text-[10px] text-gray-400 uppercase font-bold">${{escAttr((colab.puestos||[]).join(', '))}}</p>
+      </div>
+    </div>
+    ${{filas}}
+  `;
+
+  enfoque._actsActuales = acts;
+  document.querySelectorAll('.btn-enfoque-cal').forEach(btn => {{
+    btn.addEventListener('click', () => {{
+      const ai = parseInt(btn.dataset.actIdx);
+      const score = parseInt(btn.dataset.score);
+      enfoqueCalificar(enfoque._actsActuales[ai], score);
+    }});
+  }});
+
+  const btnAtras = document.getElementById('enfoque-btn-atras');
+  btnAtras.disabled = enfoque.idx === 0;
+  btnAtras.classList.toggle('opacity-40', enfoque.idx === 0);
+  document.getElementById('enfoque-btn-siguiente').innerText = (enfoque.idx === total - 1) ? 'Guardar y Finalizar ✓' : 'Guardar y Siguiente →';
+}}
+
+function enfoqueCalificar(actividad, score) {{
+  const colab = enfoque.colabs[enfoque.idx];
+  if (!enfoque.ratings[colab.nombre]) enfoque.ratings[colab.nombre] = {{}};
+  enfoque.ratings[colab.nombre][actividad] = score;
+  renderEnfoque();
+}}
+
+async function enfoqueGuardarActual() {{
+  const colab = enfoque.colabs[enfoque.idx];
+  const {{ anio, mes, dia }} = enfoqueParseFecha();
+  const cals = enfoque.ratings[colab.nombre] || {{}};
+  if (Object.keys(cals).length === 0) return true;
+  try {{
+    await fetch('/api/evaluacion', {{
+      method: 'POST', headers: {{'Content-Type':'application/json'}},
+      body: JSON.stringify({{ colaborador: colab.nombre, anio, mes, dia, calificaciones: cals }})
+    }});
+    return true;
+  }} catch (ex) {{
+    alert('No se pudo guardar la evaluación de ' + colab.nombre + '. Revisa tu conexión.');
+    return false;
+  }}
+}}
+
+async function enfoqueGuardarYSiguiente() {{
+  const btn = document.getElementById('enfoque-btn-siguiente');
+  const textoOriginal = btn.innerText;
+  btn.innerText = '⏳ Guardando...'; btn.disabled = true;
+  const ok = await enfoqueGuardarActual();
+  btn.disabled = false; btn.innerText = textoOriginal;
+  if (!ok) return;
+  if (enfoque.idx === enfoque.colabs.length - 1) {{
+    alert('Evaluación del día guardada — ' + enfoque.colabs.length + ' colaborador(es).');
+    cerrarModoEnfoque();
+    location.reload();
+    return;
+  }}
+  enfoque.idx++;
+  renderEnfoque();
+  document.getElementById('enfoque-body').scrollTop = 0;
+}}
+
+function enfoquePaso(delta) {{
+  const nuevo = enfoque.idx + delta;
+  if (nuevo < 0 || nuevo >= enfoque.colabs.length) return;
+  enfoque.idx = nuevo;
+  renderEnfoque();
+}}
+
+function fechaCortaArchivo() {{
+  const d = new Date();
+  const pad = n => String(n).padStart(2, '0');
+  return `${{d.getFullYear()}}${{pad(d.getMonth()+1)}}${{pad(d.getDate())}}_${{pad(d.getHours())}}${{pad(d.getMinutes())}}`;
+}}
+
+// ── Checklists digitales (F-CLA-xxx): formulario dinámico según CHECKLISTS_SCHEMA_JS ──
+let checklistActual = null;
+let chkFilaContador = 0;
+
+function abrirChecklist(codigo) {{
+  const schema = CHECKLISTS_SCHEMA_JS[codigo];
+  if (!schema) return;
+  checklistActual = codigo;
+  document.getElementById('checklist-codigo-label').innerText = codigo;
+  document.getElementById('checklist-titulo').innerText = schema.nombre;
+  document.getElementById('res-checklist').classList.add('hidden');
+  renderChecklistForm(codigo, schema);
+  document.getElementById('modal-checklist').classList.remove('hidden');
+}}
+
+function campoHeaderHtml(campo) {{
+  const tipo = campo.tipo === 'fecha' ? 'date' : 'text';
+  const valorDefault = campo.tipo === 'fecha' ? new Date().toISOString().slice(0,10) : '';
+  return `
+    <div>
+      <label class="lbl">${{escAttr(campo.label)}}</label>
+      <input type="${{tipo}}" id="chk-h-${{campo.key}}" class="field" value="${{escAttr(valorDefault)}}">
+    </div>`;
+}}
+
+function renderChecklistForm(codigo, schema) {{
+  let html = '<div class="grid grid-cols-1 sm:grid-cols-2 gap-3">' + schema.header.map(campoHeaderHtml).join('') + '</div>';
+
+  if (schema.tipo === 'checklist2' || schema.tipo === 'checklist4') {{
+    schema.secciones.forEach((sec, si) => {{
+      html += `<div class="bg-gray-900/30 border border-gray-800 rounded-xl p-3 space-y-3">
+        <p class="text-[11px] font-bold text-blue-400 uppercase">${{escAttr(sec.titulo)}}</p>`;
+      sec.items.forEach((item, ii) => {{
+        const clave = `${{si}}.${{ii}}`;
+        const botones = schema.opciones.map(op => `
+          <button type="button" data-clave="${{clave}}" data-valor="${{escAttr(op)}}" class="btn-chk-opt flex-1 py-2 px-1 rounded-lg text-[10px] font-bold border border-gray-700 text-gray-300 hover:border-yellow-500/50 transition-colors">${{escAttr(op)}}</button>
+        `).join('');
+        html += `
+          <div class="space-y-1.5 pb-2 border-b border-gray-800/60 last:border-0 last:pb-0">
+            <p class="text-[10px] text-gray-300">${{si+1}}.${{ii+1}} ${{escAttr(item)}}</p>
+            <div class="flex gap-1.5" data-opts-clave="${{clave}}">${{botones}}</div>
+            <input type="text" id="chk-obs-${{clave}}" placeholder="Observación (opcional)" class="field !py-1.5 !text-[10px]">
+          </div>`;
+      }});
+      html += '</div>';
+    }});
+  }} else if (schema.tipo === 'tabla') {{
+    html += `
+      <div id="chk-tabla-filas" class="space-y-2"></div>
+      <button type="button" id="btn-chk-add-fila" class="w-full border border-dashed border-gray-700 text-gray-400 hover:text-white hover:border-yellow-500/50 rounded-xl py-2 text-[10px] font-bold uppercase transition-colors">+ Agregar renglón</button>`;
+  }} else if (schema.tipo === 'conteo') {{
+    schema.grupos.forEach(grupo => {{
+      html += `<div class="bg-gray-900/30 border border-gray-800 rounded-xl p-3 space-y-2">
+        <p class="text-[11px] font-bold text-blue-400 uppercase">${{escAttr(grupo.titulo)}}</p>
+        <div class="grid grid-cols-3 gap-2">`;
+      grupo.campos.forEach(campo => {{
+        html += `
+          <div>
+            <label class="lbl">${{escAttr(campo.label)}}</label>
+            <input type="number" min="0" inputmode="numeric" id="chk-c-${{campo.key}}" class="field" value="0">
+          </div>`;
+      }});
+      html += '</div></div>';
+    }});
+    if (schema.nota) {{
+      html += `<p class="text-[9px] text-gray-500 italic">${{escAttr(schema.nota)}}</p>`;
+    }}
+    if (schema.notas) {{
+      html += `
+        <div>
+          <label class="lbl">Notas</label>
+          <textarea id="chk-notas" rows="3" class="field"></textarea>
+        </div>`;
+    }}
+  }}
+
+  document.getElementById('checklist-form-body').innerHTML = html;
+
+  if (schema.tipo === 'tabla') {{
+    chkFilaContador = 0;
+    document.getElementById('chk-tabla-filas').innerHTML = '';
+    agregarFilaChecklist(schema);
+    document.getElementById('btn-chk-add-fila').addEventListener('click', () => agregarFilaChecklist(schema));
+  }}
+  if (schema.tipo === 'checklist2' || schema.tipo === 'checklist4') {{
+    document.querySelectorAll('.btn-chk-opt').forEach(btn => {{
+      btn.addEventListener('click', () => seleccionarOpcionChecklist(btn));
+    }});
+  }}
+}}
+
+function seleccionarOpcionChecklist(btn) {{
+  const clave = btn.dataset.clave;
+  document.querySelectorAll(`[data-opts-clave="${{clave}}"] .btn-chk-opt`).forEach(b => {{
+    const activo = b === btn;
+    b.classList.toggle('border-yellow-500', activo);
+    b.classList.toggle('text-yellow-400', activo);
+    b.classList.toggle('bg-yellow-500/10', activo);
+    b.dataset.sel = activo ? '1' : '';
+  }});
+}}
+
+function agregarFilaChecklist(schema) {{
+  chkFilaContador++;
+  const idx = chkFilaContador;
+  const cont = document.getElementById('chk-tabla-filas');
+  const div = document.createElement('div');
+  div.className = 'grid gap-1.5 items-end bg-gray-900/30 border border-gray-800 rounded-xl p-2';
+  div.style.gridTemplateColumns = `repeat(${{schema.columnas.length}}, 1fr) auto`;
+  div.dataset.filaIdx = idx;
+  let inner = '';
+  schema.columnas.forEach(col => {{
+    if (col.tipo === 'select') {{
+      const opts = (col.opciones||[]).map(o => `<option value="${{escAttr(o)}}">${{escAttr(o)}}</option>`).join('');
+      inner += `<select class="field !py-1.5 !text-[10px] chk-fila-campo" data-key="${{col.key}}"><option value="">—</option>${{opts}}</select>`;
+    }} else {{
+      const tipo = col.tipo === 'numero' ? 'number' : 'text';
+      inner += `<input type="${{tipo}}" placeholder="${{escAttr(col.label)}}" class="field !py-1.5 !text-[10px] chk-fila-campo" data-key="${{col.key}}">`;
+    }}
+  }});
+  inner += `<button type="button" class="text-rose-500 hover:text-rose-400 font-bold px-2 btn-chk-del-fila">✕</button>`;
+  div.innerHTML = inner;
+  div.querySelector('.btn-chk-del-fila').addEventListener('click', () => div.remove());
+  cont.appendChild(div);
+}}
+
+function recolectarChecklistDatos(codigo, schema) {{
+  const header = {{}};
+  schema.header.forEach(campo => {{
+    header[campo.key] = document.getElementById(`chk-h-${{campo.key}}`).value;
+  }});
+
+  const payload = {{ header }};
+
+  if (schema.tipo === 'checklist2' || schema.tipo === 'checklist4') {{
+    const items = {{}};
+    schema.secciones.forEach((sec, si) => {{
+      sec.items.forEach((item, ii) => {{
+        const clave = `${{si}}.${{ii}}`;
+        const selBtn = document.querySelector(`[data-opts-clave="${{clave}}"] .btn-chk-opt[data-sel="1"]`);
+        const obsInput = document.getElementById(`chk-obs-${{clave}}`);
+        items[clave] = {{ valor: selBtn ? selBtn.dataset.valor : '', obs: obsInput ? obsInput.value : '' }};
+      }});
+    }});
+    payload.items = items;
+  }} else if (schema.tipo === 'tabla') {{
+    const filas = [];
+    document.querySelectorAll('#chk-tabla-filas > div').forEach(div => {{
+      const fila = {{}};
+      let tieneAlgo = false;
+      div.querySelectorAll('.chk-fila-campo').forEach(inp => {{
+        fila[inp.dataset.key] = inp.value;
+        if (inp.value) tieneAlgo = true;
+      }});
+      if (tieneAlgo) filas.push(fila);
+    }});
+    payload.filas = filas;
+  }} else if (schema.tipo === 'conteo') {{
+    const conteo = {{}};
+    schema.grupos.forEach(grupo => {{
+      grupo.campos.forEach(campo => {{
+        conteo[campo.key] = parseInt(document.getElementById(`chk-c-${{campo.key}}`).value) || 0;
+      }});
+    }});
+    payload.conteo = conteo;
+    if (schema.notas) {{
+      const notasEl = document.getElementById('chk-notas');
+      payload.notas = notasEl ? notasEl.value : '';
+    }}
+  }}
+
+  return payload;
+}}
+
+async function enviarChecklist() {{
+  if (!checklistActual) return;
+  const schema = CHECKLISTS_SCHEMA_JS[checklistActual];
+  const payload = recolectarChecklistDatos(checklistActual, schema);
+  const btn = document.getElementById('btn-generar-checklist');
+  const textoOriginal = btn.innerText;
+  btn.innerText = '⏳ Generando...'; btn.disabled = true;
+  try {{
+    const r = await fetch(`/api/checklist/${{checklistActual}}`, {{
+      method: 'POST', headers: {{'Content-Type':'application/json'}},
+      body: JSON.stringify(payload)
+    }});
+    if (!r.ok) {{ showRes('res-checklist', '⚠ Error al generar el documento.', 'err'); return; }}
+    const blob = await r.blob();
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `${{checklistActual}}_${{fechaCortaArchivo()}}.docx`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(url);
+    showRes('res-checklist', '✓ Documento generado — ábrelo y mándalo por correo a quien corresponda.', 'ok');
+  }} catch (ex) {{
+    showRes('res-checklist', '⚠ Error al generar el documento.', 'err');
+  }} finally {{
+    btn.innerText = textoOriginal; btn.disabled = false;
+  }}
 }}
 
 // ── Descargar Excel evaluaciones ──────────────────────────────────────────
