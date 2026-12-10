@@ -397,21 +397,6 @@ CHECKLISTS_SCHEMA = {
         ],
         "firma": "Firma de quien entrega",
     },
-    "F-CLA-010": {
-        "nombre": "Control de Tarimas (captura diaria)",
-        "tipo": "conteo",
-        "nota": "Captura rápida del día. El acumulado mensual completo se sigue manejando en el Excel maestro.",
-        "header": [{"key": "fecha", "label": "Fecha", "tipo": "fecha"}],
-        "grupos": [
-            {"titulo": "Tarimas utilizadas hoy", "campos": [
-                {"key": "ut_grande", "label": "Grande"}, {"key": "ut_mediana", "label": "Mediana"}, {"key": "ut_chica", "label": "Chica"},
-            ]},
-            {"titulo": "Tarimas dañadas", "campos": [
-                {"key": "dan_grande", "label": "Grande"}, {"key": "dan_mediana", "label": "Mediana"}, {"key": "dan_chica", "label": "Chica"},
-            ]},
-        ],
-        "notas": True,
-    },
     "F-CLA-015": {
         "nombre": "Check List Semanal Orden-Limpieza Unidades",
         "tipo": "checklist2",
