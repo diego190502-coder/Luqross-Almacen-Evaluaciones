@@ -3,7 +3,7 @@ from fastapi.responses import HTMLResponse, StreamingResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 from typing import Optional, List, Dict
-import json, os, io, base64, secrets
+import json, os, io, base64, secrets, hashlib
 from datetime import datetime
 import psycopg2
 from psycopg2.extras import RealDictCursor
@@ -16,11 +16,60 @@ for d in ["static", "static/fotos", "static/incidencias"]:
 app.mount("/static", StaticFiles(directory="static"), name="static")
 
 # ── Acceso con usuario/contraseña ───────────────────────────────────────────
-# Configúralos en Railway → Variables (APP_USER / APP_PASSWORD). Si no los
-# configuras, se usan estos valores por defecto — cámbialos en cuanto puedas,
-# cualquiera que sepa esto puede entrar a ver los datos del equipo.
+# Configúralos en Railway → Variables (APP_USER / APP_PASSWORD). Sirven como
+# cuenta de emergencia (administrador) por si la tabla de usuarios aún no
+# existe o la base de datos falla — cámbialos en cuanto puedas, cualquiera
+# que sepa esto puede entrar a ver los datos del equipo. Las cuentas de uso
+# diario (Diego, Víctor, Sebastián, Nalleli, etc.) se administran desde el
+# apartado CONFIGURACIÓN → Usuarios, dentro de la app.
 APP_USER     = os.environ.get("APP_USER", "luqross")
 APP_PASSWORD = os.environ.get("APP_PASSWORD", "almacen2026")
+
+def hash_password(password, salt=None):
+    """Hash con sal (sha256) de una contraseña. Si no se da 'salt' se genera
+    uno nuevo al azar (para crear/cambiar contraseña); si se da, se usa para
+    verificar un login contra el hash ya guardado."""
+    salt = salt or secrets.token_hex(16)
+    h = hashlib.sha256((salt + password).encode("utf-8")).hexdigest()
+    return h, salt
+
+def verificar_password(password, password_hash, salt):
+    if not password_hash or not salt:
+        return False
+    h, _ = hash_password(password, salt)
+    return secrets.compare_digest(h, password_hash)
+
+def buscar_usuario_login(usuario):
+    try:
+        rows = db_fetch("SELECT * FROM usuarios WHERE usuario=%s AND activo=TRUE", (usuario,))
+        return rows[0] if rows else None
+    except Exception:
+        return None
+
+def usuario_actual(request: Request):
+    """Datos del usuario con sesión activa (puestos por middleware), con un
+    valor por defecto de administrador total por si algún endpoint se llama
+    sin pasar por el middleware (por ejemplo, en pruebas)."""
+    return getattr(request.state, "usuario", None) or {
+        "id": None, "nombre": "Administrador", "usuario": APP_USER,
+        "rol": "admin", "es_admin": True, "puestos_equipo": [],
+    }
+
+def requerir_admin(request: Request):
+    u = usuario_actual(request)
+    if not u.get("es_admin"):
+        raise HTTPException(403, "Solo un administrador puede hacer esto.")
+    return u
+
+def filtrar_por_equipo(usuario_act, colaboradores):
+    """Admin ve a todos. Un usuario de tipo 'equipo' solo ve a los
+    colaboradores cuyo puesto esté entre los que tiene a su cargo."""
+    if usuario_act.get("es_admin"):
+        return colaboradores
+    puestos_cargo = set(usuario_act.get("puestos_equipo") or [])
+    if not puestos_cargo:
+        return []
+    return [c for c in colaboradores if set(c.get("puestos") or []) & puestos_cargo]
 
 @app.middleware("http")
 async def proteger_con_login(request: Request, call_next):
@@ -35,9 +84,31 @@ async def proteger_con_login(request: Request, call_next):
         usuario, _, clave = base64.b64decode(auth[6:]).decode("utf-8").partition(":")
     except Exception:
         return no_autorizado
-    if not (secrets.compare_digest(usuario, APP_USER) and secrets.compare_digest(clave, APP_PASSWORD)):
-        return no_autorizado
-    return await call_next(request)
+
+    u = buscar_usuario_login(usuario)
+    if u and verificar_password(clave, u.get("password_hash"), u.get("password_salt")):
+        puestos_equipo = u.get("puestos_equipo")
+        if isinstance(puestos_equipo, str):
+            puestos_equipo = parse_lista_json(puestos_equipo)
+        request.state.usuario = {
+            "id": u.get("id"), "nombre": u.get("nombre") or u.get("usuario"),
+            "usuario": u.get("usuario"), "rol": u.get("rol"),
+            "es_admin": u.get("rol") == "admin",
+            "puestos_equipo": puestos_equipo or [],
+        }
+        return await call_next(request)
+
+    # Cuenta de emergencia (variables de entorno): solo entra si coincide
+    # exactamente con APP_USER/APP_PASSWORD — nunca sustituye a un usuario
+    # de la tabla cuya contraseña simplemente no coincidió.
+    if secrets.compare_digest(usuario, APP_USER) and secrets.compare_digest(clave, APP_PASSWORD):
+        request.state.usuario = {
+            "id": None, "nombre": "Administrador", "usuario": APP_USER,
+            "rol": "admin", "es_admin": True, "puestos_equipo": [],
+        }
+        return await call_next(request)
+
+    return no_autorizado
 
 FONT_FILE  = "Strasua.ttf"
 LOGO_FILE  = "logo.png"
@@ -365,6 +436,17 @@ def init_db():
             nivel TEXT,
             observaciones TEXT
         );
+        CREATE TABLE IF NOT EXISTS usuarios (
+            id SERIAL PRIMARY KEY,
+            nombre TEXT,
+            usuario TEXT UNIQUE NOT NULL,
+            password_hash TEXT NOT NULL,
+            password_salt TEXT NOT NULL,
+            rol TEXT NOT NULL DEFAULT 'equipo',
+            puestos_equipo JSONB DEFAULT '[]'::jsonb,
+            activo BOOLEAN DEFAULT TRUE,
+            creado TEXT
+        );
     """)
     # Migración: agrega la columna 'activo' si la tabla ya existía de antes
     # (bases de datos creadas antes de este cambio no la tienen).
@@ -448,6 +530,29 @@ def fecha_anio_mes(fecha_str):
     except Exception:
         return None, None
 
+def sembrar_admin_inicial():
+    """Si la tabla de usuarios está vacía (primera vez que corre este
+    cambio), crea una cuenta de administrador con las mismas credenciales
+    de APP_USER/APP_PASSWORD, para que el apartado Usuarios ya tenga una
+    cuenta real que administrar y el acceso no dependa solo de la cuenta
+    de emergencia por variables de entorno."""
+    try:
+        existentes = db_fetch("SELECT COUNT(*) AS n FROM usuarios")
+        if existentes and existentes[0]["n"] > 0:
+            return
+        h, salt = hash_password(APP_PASSWORD)
+        db_exec("""INSERT INTO usuarios (nombre, usuario, password_hash, password_salt, rol, puestos_equipo, activo, creado)
+                   VALUES (%s,%s,%s,%s,'admin','[]'::jsonb,TRUE,%s)
+                   ON CONFLICT (usuario) DO NOTHING""",
+                ("Administrador", APP_USER, h, salt, datetime.now().strftime("%d/%m/%Y %H:%M")))
+    except Exception as ex:
+        print(f"⚠ Error creando usuario administrador inicial: {ex}")
+
+try:
+    sembrar_admin_inicial()
+except Exception as ex:
+    print(f"⚠ Error en sembrar_admin_inicial: {ex}")
+
 # ── Modelos ────────────────────────────────────────────────────────────────
 class Colaborador(BaseModel):
     nombre: str
@@ -488,7 +593,8 @@ class Tiempo(BaseModel):
 
 # ── API colaboradores ──────────────────────────────────────────────────────
 @app.post("/api/colaborador")
-def add_colab(c: Colaborador):
+def add_colab(c: Colaborador, request: Request):
+    requerir_admin(request)
     puestos = [p.strip() for p in c.puestos if p and p.strip()]
     if "Otro" in puestos:
         puestos = [p for p in puestos if p != "Otro"]
@@ -513,15 +619,17 @@ def add_colab(c: Colaborador):
         raise HTTPException(500, str(e))
 
 @app.delete("/api/colaborador/{nombre}")
-def del_colab(nombre:str):
+def del_colab(nombre:str, request: Request):
     """Desactiva al colaborador: deja de aparecer en las listas para
     registrar evaluaciones/incidencias/horas nuevas, pero su historial ya
     guardado se conserva tal cual."""
+    requerir_admin(request)
     db_exec("UPDATE colaboradores SET activo=FALSE WHERE nombre=%s", (nombre.strip(),))
     return {"ok":True}
 
 @app.patch("/api/colaborador/{nombre}/activar")
-def reactivar_colab(nombre:str):
+def reactivar_colab(nombre:str, request: Request):
+    requerir_admin(request)
     db_exec("UPDATE colaboradores SET activo=TRUE WHERE nombre=%s", (nombre.strip(),))
     return {"ok":True}
 
@@ -541,16 +649,105 @@ def foto_colaborador(nombre: str):
     return Response(content=bytes(r[0]["foto_data"]), media_type=r[0].get("foto_tipo") or "image/jpeg")
 
 @app.put("/api/colaborador/{nombre}/actividades")
-def update_actividades(nombre:str, body:dict):
+def update_actividades(nombre:str, body:dict, request: Request):
+    requerir_admin(request)
     db_exec("UPDATE colaboradores SET actividades=%s WHERE nombre=%s",
             (json.dumps(body.get("actividades",[])), nombre))
     return {"ok":True}
 
+# ── API usuarios (acceso a la app) ──────────────────────────────────────────
+class UsuarioIn(BaseModel):
+    nombre: str
+    usuario: str
+    password: Optional[str] = None
+    rol: str  # "admin" | "equipo"
+    puestos_equipo: Optional[List[str]] = []
+
+@app.get("/api/usuarios")
+def listar_usuarios(request: Request):
+    requerir_admin(request)
+    rows = db_fetch("SELECT id, nombre, usuario, rol, puestos_equipo, activo FROM usuarios ORDER BY nombre")
+    for r in rows:
+        if isinstance(r.get("puestos_equipo"), str):
+            r["puestos_equipo"] = parse_lista_json(r["puestos_equipo"])
+        elif r.get("puestos_equipo") is None:
+            r["puestos_equipo"] = []
+    return rows
+
+@app.post("/api/usuario")
+def crear_usuario(u: UsuarioIn, request: Request):
+    requerir_admin(request)
+    nombre = (u.nombre or "").strip()
+    usuario = (u.usuario or "").strip()
+    rol = (u.rol or "").strip()
+    if not nombre or not usuario:
+        raise HTTPException(400, "Falta el nombre o el usuario.")
+    if rol not in ("admin", "equipo"):
+        raise HTTPException(400, "Rol inválido.")
+    if rol == "equipo" and not (u.puestos_equipo or []):
+        raise HTTPException(400, "Marca al menos un puesto a su cargo para un rol de equipo.")
+    if not u.password or len(u.password) < 4:
+        raise HTTPException(400, "La contraseña debe tener al menos 4 caracteres.")
+    existe = db_fetch("SELECT 1 FROM usuarios WHERE usuario=%s", (usuario,))
+    if existe:
+        raise HTTPException(400, "Ese nombre de usuario ya existe.")
+    h, salt = hash_password(u.password)
+    try:
+        db_exec("""INSERT INTO usuarios (nombre, usuario, password_hash, password_salt, rol, puestos_equipo, activo, creado)
+                   VALUES (%s,%s,%s,%s,%s,%s,TRUE,%s)""",
+                (nombre, usuario, h, salt, rol, json.dumps(u.puestos_equipo or []),
+                 datetime.now().strftime("%d/%m/%Y %H:%M")))
+        return {"ok": True}
+    except Exception as e:
+        raise HTTPException(500, str(e))
+
+@app.put("/api/usuario/{usuario}")
+def editar_usuario(usuario: str, u: UsuarioIn, request: Request):
+    requerir_admin(request)
+    rol = (u.rol or "").strip()
+    if rol not in ("admin", "equipo"):
+        raise HTTPException(400, "Rol inválido.")
+    if rol == "equipo" and not (u.puestos_equipo or []):
+        raise HTTPException(400, "Marca al menos un puesto a su cargo para un rol de equipo.")
+    db_exec("""UPDATE usuarios SET nombre=%s, rol=%s, puestos_equipo=%s WHERE usuario=%s""",
+            ((u.nombre or "").strip(), rol, json.dumps(u.puestos_equipo or []), usuario.strip()))
+    if u.password:
+        if len(u.password) < 4:
+            raise HTTPException(400, "La contraseña debe tener al menos 4 caracteres.")
+        h, salt = hash_password(u.password)
+        db_exec("UPDATE usuarios SET password_hash=%s, password_salt=%s WHERE usuario=%s",
+                (h, salt, usuario.strip()))
+    return {"ok": True}
+
+@app.delete("/api/usuario/{usuario}")
+def desactivar_usuario(usuario: str, request: Request):
+    admin_act = requerir_admin(request)
+    if admin_act.get("usuario") == usuario.strip():
+        raise HTTPException(400, "No puedes desactivar tu propia cuenta.")
+    fila = db_fetch("SELECT rol FROM usuarios WHERE usuario=%s", (usuario.strip(),))
+    if fila and fila[0]["rol"] == "admin":
+        n_admins = db_fetch("SELECT COUNT(*) AS n FROM usuarios WHERE rol='admin' AND activo=TRUE")
+        if n_admins and n_admins[0]["n"] <= 1:
+            raise HTTPException(400, "No puedes desactivar al único administrador.")
+    db_exec("UPDATE usuarios SET activo=FALSE WHERE usuario=%s", (usuario.strip(),))
+    return {"ok": True}
+
+@app.patch("/api/usuario/{usuario}/activar")
+def reactivar_usuario(usuario: str, request: Request):
+    requerir_admin(request)
+    db_exec("UPDATE usuarios SET activo=TRUE WHERE usuario=%s", (usuario.strip(),))
+    return {"ok": True}
+
 # ── API evaluaciones diarias ──────────────────────────────────────────────
 @app.post("/api/evaluacion")
-def guardar_eval(e: EvalDia):
+def guardar_eval(e: EvalDia, request: Request):
     colab_row = db_fetch("SELECT puesto FROM colaboradores WHERE nombre=%s", (e.colaborador,))
     puestos_colab = parse_lista_json(colab_row[0].get("puesto")) if colab_row else []
+    usuario_act = usuario_actual(request)
+    if not usuario_act.get("es_admin"):
+        puestos_cargo = set(usuario_act.get("puestos_equipo") or [])
+        if not (set(puestos_colab) & puestos_cargo):
+            raise HTTPException(403, "No tienes permiso para evaluar a este colaborador.")
     puesto_principal = puestos_colab[0] if puestos_colab else ""
     promedio = round(promedio_ponderado(e.calificaciones, puesto_principal), 2)
     pct = round((promedio/5)*100,1)
@@ -565,10 +762,12 @@ def guardar_eval(e: EvalDia):
 
 # ── Respaldo completo ────────────────────────────────────────────────────────
 @app.get("/api/backup")
-def backup():
+def backup(request: Request):
     """Descarga un JSON con todo lo guardado en la base de datos (colaboradores,
     evaluaciones, incidencias, horas y tiempos), por si algo falla en Railway
-    o necesitas recuperar información."""
+    o necesitas recuperar información. Solo para administradores: incluye a
+    TODOS los colaboradores, sin el filtro por equipo."""
+    requerir_admin(request)
     datos = {
         "generado": datetime.now().strftime("%d/%m/%Y %H:%M"),
         "colaboradores": db_fetch("SELECT nombre, puesto, actividades, actividades_inactivas, activo FROM colaboradores ORDER BY nombre"),
@@ -586,7 +785,7 @@ def backup():
     )
 
 @app.get("/api/exportar-evaluaciones")
-def exportar_evaluaciones(anio: int, mes: int):
+def exportar_evaluaciones(anio: int, mes: int, request: Request):
     import openpyxl
     from openpyxl.styles import PatternFill, Font, Alignment, Border, Side
     from openpyxl.utils import get_column_letter
@@ -600,6 +799,9 @@ def exportar_evaluaciones(anio: int, mes: int):
         if isinstance(c.get("actividades"), str):
             c["actividades"] = json.loads(c["actividades"])
         c["puestos"] = parse_lista_json(c.get("puesto"))
+    # Un usuario de equipo (Supervisor de Piso, Analista, etc.) solo exporta
+    # las filas de los colaboradores que tiene a su cargo.
+    colaboradores = filtrar_por_equipo(usuario_actual(request), colaboradores)
 
     evals = db_fetch("""SELECT * FROM evaluaciones WHERE anio=%s AND mes=%s ORDER BY colaborador, dia""",
                      (anio, mes))
@@ -1209,7 +1411,10 @@ def guardar_tiempo(t:Tiempo):
 
 # ── Página principal ───────────────────────────────────────────────────────
 @app.get("/", response_class=HTMLResponse)
-def pagina():
+def pagina(request: Request):
+    usuario_act = usuario_actual(request)
+    es_admin = bool(usuario_act.get("es_admin"))
+
     colaboradores = db_fetch("SELECT nombre, puesto, actividades, actividades_inactivas, activo FROM colaboradores ORDER BY nombre")
     for c in colaboradores:
         if isinstance(c.get("actividades"), str):
@@ -1221,6 +1426,12 @@ def pagina():
         c["puestos"] = parse_lista_json(c.get("puesto"))
         if c.get("activo") is None:
             c["activo"] = True
+    # Un usuario de equipo (Supervisor de Piso, Analista, etc.) solo ve a los
+    # colaboradores que tiene a su cargo — todo lo demás en esta página se
+    # construye a partir de esta lista, así que el filtro se aplica una sola
+    # vez aquí y se refleja en tarjetas, calendario, selector de evaluación, etc.
+    colaboradores = filtrar_por_equipo(usuario_act, colaboradores)
+    nombres_permitidos = set(c["nombre"] for c in colaboradores)
     colaboradores_activos = [c for c in colaboradores if c.get("activo")]
     colaboradores_inactivos = [c for c in colaboradores if not c.get("activo")]
 
@@ -1228,14 +1439,20 @@ def pagina():
     for e in evaluaciones:
         if isinstance(e.get("calificaciones"), str):
             e["calificaciones"] = json.loads(e["calificaciones"])
+    if not es_admin:
+        evaluaciones = [e for e in evaluaciones if e.get("colaborador") in nombres_permitidos]
 
     incidencias = db_fetch("SELECT id, fecha, colaborador, tipo, responsable, ingresado_por, observaciones, estatus, solucion, resuelto_por, fecha_resolucion, foto FROM incidencias ORDER BY id DESC")
     for inc in incidencias:
         inc["colaboradores"] = parse_colabs(inc.get("colaborador"))
         a, m = fecha_anio_mes(inc.get("fecha"))
         inc["anio"], inc["mes"] = a, m
+    if not es_admin:
+        incidencias = [i for i in incidencias if any(n in nombres_permitidos for n in i["colaboradores"])]
 
     tiempos = db_fetch("SELECT * FROM tiempos ORDER BY id DESC")
+    if not es_admin:
+        tiempos = [t for t in tiempos if t.get("colaborador") in nombres_permitidos]
 
     horas = db_fetch("SELECT * FROM horas ORDER BY fecha DESC")
     for h in horas:
@@ -1247,12 +1464,130 @@ def pagina():
             h["anio"], h["mes"] = int(h["fecha"][:4]), int(h["fecha"][5:7])
         except Exception:
             h["anio"], h["mes"] = None, None
+    if not es_admin:
+        horas = [h for h in horas if h.get("colaborador") in nombres_permitidos]
+
+    # Lista de usuarios con acceso a la app, para el apartado Configuración
+    # (solo se consulta y se muestra a un administrador).
+    usuarios_list = []
+    if es_admin:
+        usuarios_list = db_fetch("SELECT id, nombre, usuario, rol, puestos_equipo, activo FROM usuarios ORDER BY nombre")
+        for ur in usuarios_list:
+            if isinstance(ur.get("puestos_equipo"), str):
+                ur["puestos_equipo"] = parse_lista_json(ur["puestos_equipo"])
+            elif ur.get("puestos_equipo") is None:
+                ur["puestos_equipo"] = []
 
     logo_html=f'''<div class="relative mr-4 shrink-0">
       <div class="absolute inset-0 rounded-full blur-xl opacity-40" style="background:radial-gradient(circle,#1D9BD7 0%,transparent 70%)"></div>
       <img src="/static/{LOGO_FILE}" alt="LUQROSS" class="relative w-24 h-auto object-contain block select-none drop-shadow-[0_0_14px_rgba(29,155,215,0.35)]">
     </div>''' if os.path.exists(f"static/{LOGO_FILE}") else ""
     icono_badge_html=f'<img src="/static/{ICONO_FILE}" alt="" class="w-5 h-5 rounded-full shrink-0">' if os.path.exists(f"static/{ICONO_FILE}") else "✓"
+
+    # ── Acceso según el usuario con sesión (ver apartado Configuración) ─────
+    # Todo lo que sigue usa comillas triples para no pelearse con las comillas
+    # simples/dobles que ya trae cada fragmento de HTML/JS.
+    rol_label_actual = "Administrador" if es_admin else "Encargado de equipo"
+    link_respaldo_html = f'''<a href="/api/backup" title="Descarga un respaldo completo de todos tus datos (colaboradores, evaluaciones, incidencias, horas)" class="text-[10px] text-gray-500 hover:text-yellow-500 font-bold uppercase transition-colors border border-gray-800 rounded-lg px-3 py-1.5 whitespace-nowrap">💾 Respaldo</a>''' if es_admin else ""
+    btn_configuracion_html = f'''<button onclick="switchTab('configuracion')" id="btn-configuracion" class="tab-btn">CONFIGURACIÓN</button>''' if es_admin else ""
+    ver_inactivos_btn_html = f'''<button onclick="document.getElementById('box-inactivos').classList.toggle('hidden')" class="text-[10px] text-gray-500 hover:text-yellow-500 font-bold uppercase transition-colors">Ver inactivos ({len(colaboradores_inactivos)})</button>''' if es_admin else ""
+    btn_agregar_colab_html = '''<button onclick="abrirAgregarColab()" class="bg-yellow-500 hover:bg-yellow-400 text-gray-950 font-black px-5 py-2 rounded-xl text-xs uppercase font-custom tracking-wider transition-colors">+ Agregar Colaborador</button>''' if es_admin else ""
+    box_inactivos_html = f'''
+  <div id="box-inactivos" class="hidden bg-gray-900/20 border border-gray-800 rounded-xl p-4 space-y-2">
+    <p class="text-[10px] text-gray-500 uppercase font-bold">Colaboradores desactivados — su historial se conserva; reactívalos si fue un error o vuelven a trabajar contigo.</p>
+    {''.join([f"""
+    <div class="flex items-center justify-between bg-gray-950/40 rounded-lg px-3 py-2">
+      <span class="text-xs text-gray-400 uppercase">{c["nombre"]}</span>
+      <button onclick="reactivarColab('{js_str(c["nombre"])}')" class="text-[10px] font-bold text-emerald-400 hover:text-emerald-300 underline">Reactivar</button>
+    </div>""" for c in colaboradores_inactivos]) or '<p class="text-[10px] text-gray-600">No hay colaboradores desactivados.</p>'}
+  </div>''' if es_admin else ""
+
+    def acciones_colab_html(c):
+        if not es_admin:
+            return ""
+        return f'''<div class="flex gap-2">
+            <button onclick="event.stopPropagation();abrirEditarColab('{js_str(c['nombre'])}')" class="text-gray-500 hover:text-yellow-400 transition-colors font-bold text-xs" title="Editar">✎</button>
+            <button onclick="event.stopPropagation();eliminarColab('{js_str(c['nombre'])}')" class="text-gray-700 hover:text-rose-400 transition-colors font-bold text-sm" title="Desactivar">✕</button>
+          </div>'''
+
+    # ── Apartado CONFIGURACIÓN → Usuarios (solo administradores) ────────────
+    def acciones_usuario_html(u):
+        btn_editar = f'''<button onclick="abrirEditarUsuario('{js_str(u['usuario'])}')" class="text-gray-500 hover:text-yellow-400 transition-colors font-bold text-xs mr-2" title="Editar">✎</button>'''
+        if u.get('activo'):
+            btn_estado = f'''<button onclick="desactivarUsuario('{js_str(u['usuario'])}')" class="text-gray-700 hover:text-rose-400 transition-colors font-bold text-sm" title="Desactivar">✕</button>'''
+        else:
+            btn_estado = f'''<button onclick="reactivarUsuario('{js_str(u['usuario'])}')" class="text-[10px] font-bold text-emerald-400 hover:text-emerald-300 underline">Reactivar</button>'''
+        return btn_editar + btn_estado
+
+    tab_configuracion_html = ""
+    if es_admin:
+        filas_usuarios = "".join([f'''
+        <tr class="border-b border-gray-800/50 hover:bg-gray-900/40 transition-colors">
+          <td class="px-4 py-2.5 text-xs text-white font-bold">{u['nombre']}</td>
+          <td class="px-4 py-2.5 text-xs text-gray-400">{u['usuario']}</td>
+          <td class="px-4 py-2.5 text-[10px] uppercase font-bold {"text-yellow-400" if u['rol']=="admin" else "text-blue-400"}">{"Administrador" if u['rol']=="admin" else "Encargado de equipo"}</td>
+          <td class="px-4 py-2.5 text-[10px] text-gray-400">{", ".join(u.get('puestos_equipo') or []) or "—"}</td>
+          <td class="px-4 py-2.5 text-[10px] font-bold uppercase {"text-emerald-400" if u['activo'] else "text-gray-600"}">{"Activo" if u['activo'] else "Inactivo"}</td>
+          <td class="px-4 py-2.5 text-right whitespace-nowrap">{acciones_usuario_html(u)}</td>
+        </tr>''' for u in usuarios_list]) or '<tr><td colspan="6" class="p-5 text-center text-xs text-gray-500">No hay usuarios registrados.</td></tr>'
+
+        puestos_chk_usuario = "".join([
+            f'<label class="flex items-center gap-2 text-[11px] text-gray-300 hover:text-white cursor-pointer"><input type="checkbox" class="usr-puesto-chk accent-yellow-500" value="{t}"> {icono_puesto_html(t, 18)} {t}</label>'
+            for t in TIPOS_PUESTO if t != "Otro"
+        ])
+
+        tab_configuracion_html = f'''
+<div id="tab-configuracion" class="tab-content hidden space-y-4">
+  <div class="flex justify-between items-center">
+    <h3 class="text-xs font-bold text-gray-400 font-custom uppercase">Usuarios con acceso a la app ({len(usuarios_list)})</h3>
+    <button onclick="abrirAgregarUsuario()" class="bg-yellow-500 hover:bg-yellow-400 text-gray-950 font-black px-5 py-2 rounded-xl text-xs uppercase font-custom tracking-wider transition-colors">+ Agregar Usuario</button>
+  </div>
+  <p class="text-[10px] text-gray-600">Un <span class="text-yellow-500 font-bold">Administrador</span> ve y edita todo. Un <span class="text-blue-400 font-bold">Encargado de equipo</span> solo captura evaluaciones y ve tarjetas/Excel de los colaboradores cuyo puesto marques abajo como "a su cargo".</p>
+  <div class="bg-gray-900/20 border border-gray-800/50 backdrop-blur-sm rounded-2xl overflow-hidden shadow-2xl">
+    <table class="w-full text-left border-collapse">
+      <thead>
+        <tr class="bg-gray-950 text-[10px] text-gray-400 uppercase font-bold border-b border-gray-800">
+          <th class="px-4 py-2.5">Nombre</th>
+          <th class="px-4 py-2.5">Usuario</th>
+          <th class="px-4 py-2.5">Rol</th>
+          <th class="px-4 py-2.5">Equipo a cargo</th>
+          <th class="px-4 py-2.5">Estado</th>
+          <th class="px-4 py-2.5"></th>
+        </tr>
+      </thead>
+      <tbody>{filas_usuarios}</tbody>
+    </table>
+  </div>
+</div>
+
+<!-- MODAL agregar/editar usuario -->
+<div id="modal-usuario" class="hidden fixed inset-0 z-50 bg-gray-950/90 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto">
+  <div class="bg-gray-900 border border-gray-800 rounded-2xl p-6 w-full max-w-lg space-y-4 my-4">
+    <div class="flex justify-between"><h3 id="modal-usuario-titulo" class="text-xs font-bold text-yellow-500 font-custom uppercase">Agregar Usuario</h3><button onclick="document.getElementById('modal-usuario').classList.add('hidden')" class="text-gray-500 hover:text-white font-bold">✕</button></div>
+    <div class="space-y-3">
+      <input type="hidden" id="usr-editando" value="">
+      <div><label class="lbl">Nombre Completo</label><input id="usr-nombre" class="field" placeholder="Ej. Sebastián Durán"></div>
+      <div><label class="lbl">Usuario (para iniciar sesión)</label><input id="usr-usuario" class="field" placeholder="Ej. sebastian"></div>
+      <div><label class="lbl" id="usr-pass-lbl">Contraseña</label><input id="usr-password" type="text" class="field" placeholder="Mínimo 4 caracteres"></div>
+      <div>
+        <label class="lbl">Rol</label>
+        <select id="usr-rol" class="field" onchange="toggleUsrPuestosBox()">
+          <option value="equipo">Encargado de equipo (solo su equipo)</option>
+          <option value="admin">Administrador (acceso total)</option>
+        </select>
+      </div>
+      <div id="usr-puestos-box">
+        <label class="lbl">Puestos a su cargo (qué colaboradores puede ver/evaluar)</label>
+        <div class="field" style="display:flex;flex-direction:column;gap:6px;">
+          {puestos_chk_usuario}
+        </div>
+      </div>
+      <button id="btn-guardar-usuario" onclick="guardarUsuario()" class="w-full bg-yellow-500 hover:bg-yellow-400 text-gray-950 font-black py-2.5 rounded-xl text-xs uppercase font-custom tracking-wider transition-colors">Agregar Usuario</button>
+      <div id="res-usuario" class="hidden p-2 text-center text-xs font-bold rounded-xl"></div>
+    </div>
+  </div>
+</div>'''
+
     # "_activos": para registrar cosas NUEVAS (evaluación, incidencia, horas) — solo colaboradores activos.
     # "_todos": para filtros/análisis histórico — incluye también a los desactivados, para no perder su historial.
     opts_colab_activos="".join([f'<option value="{c["nombre"]}">{c["nombre"]}</option>' for c in colaboradores_activos])
@@ -1700,13 +2035,18 @@ input[type=range]{{accent-color:#FCDB07;}}
     </div>
   </div>
   <div class="flex items-center gap-2 self-end">
-    <a href="/api/backup" title="Descarga un respaldo completo de todos tus datos (colaboradores, evaluaciones, incidencias, horas)" class="text-[10px] text-gray-500 hover:text-yellow-500 font-bold uppercase transition-colors border border-gray-800 rounded-lg px-3 py-1.5 whitespace-nowrap">💾 Respaldo</a>
+    <div class="hidden md:flex flex-col items-end mr-1" title="Cuenta con la que iniciaste sesión">
+      <span class="text-[10px] text-white font-bold leading-tight">{usuario_act.get('nombre','')}</span>
+      <span class="text-[8px] text-gray-500 uppercase tracking-wider leading-tight">{rol_label_actual}</span>
+    </div>
+    {link_respaldo_html}
     <div class="flex border-b border-gray-800 bg-gray-950/20 rounded-t-xl px-2 gap-1 overflow-x-auto">
       <button onclick="switchTab('evaluacion')" id="btn-evaluacion" class="tab-btn">EVALUACIÓN DIARIA</button>
       <button onclick="switchTab('incidencias')" id="btn-incidencias" class="tab-btn">INCIDENCIAS</button>
       <button onclick="switchTab('kpi')" id="btn-kpi" class="tab-btn">KPIs</button>
       <button onclick="switchTab('horas')" id="btn-horas" class="tab-btn">REGISTRO DE HORAS</button>
       <button onclick="switchTab('colaboradores')" id="btn-colaboradores" class="tab-btn">COLABORADORES</button>
+      {btn_configuracion_html}
     </div>
   </div>
 </div>
@@ -2170,19 +2510,11 @@ input[type=range]{{accent-color:#FCDB07;}}
   <div class="flex justify-between items-center">
     <h3 class="text-xs font-bold text-gray-400 font-custom uppercase">Equipo Registrado ({len(colaboradores_activos)} colaboradores)</h3>
     <div class="flex items-center gap-2">
-      <button onclick="document.getElementById('box-inactivos').classList.toggle('hidden')" class="text-[10px] text-gray-500 hover:text-yellow-500 font-bold uppercase transition-colors">Ver inactivos ({len(colaboradores_inactivos)})</button>
-      <button onclick="abrirAgregarColab()" class="bg-yellow-500 hover:bg-yellow-400 text-gray-950 font-black px-5 py-2 rounded-xl text-xs uppercase font-custom tracking-wider transition-colors">+ Agregar Colaborador</button>
+      {ver_inactivos_btn_html}
+      {btn_agregar_colab_html}
     </div>
   </div>
-
-  <div id="box-inactivos" class="hidden bg-gray-900/20 border border-gray-800 rounded-xl p-4 space-y-2">
-    <p class="text-[10px] text-gray-500 uppercase font-bold">Colaboradores desactivados — su historial se conserva; reactívalos si fue un error o vuelven a trabajar contigo.</p>
-    {''.join([f'''
-    <div class="flex items-center justify-between bg-gray-950/40 rounded-lg px-3 py-2">
-      <span class="text-xs text-gray-400 uppercase">{c["nombre"]}</span>
-      <button onclick="reactivarColab('{js_str(c["nombre"])}')" class="text-[10px] font-bold text-emerald-400 hover:text-emerald-300 underline">Reactivar</button>
-    </div>''' for c in colaboradores_inactivos]) or '<p class="text-[10px] text-gray-600">No hay colaboradores desactivados.</p>'}
-  </div>
+  {box_inactivos_html}
 
   <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4" id="grid-colaboradores">
     {''.join([f"""
@@ -2204,10 +2536,7 @@ input[type=range]{{accent-color:#FCDB07;}}
           <p class="text-[10px] text-yellow-500/70">{len(c.get('actividades',[]))} actividades</p>
         </div>
         <div class="flex flex-col items-end gap-1">
-          <div class="flex gap-2">
-            <button onclick="event.stopPropagation();abrirEditarColab('{js_str(c['nombre'])}')" class="text-gray-500 hover:text-yellow-400 transition-colors font-bold text-xs" title="Editar">✎</button>
-            <button onclick="event.stopPropagation();eliminarColab('{js_str(c['nombre'])}')" class="text-gray-700 hover:text-rose-400 transition-colors font-bold text-sm" title="Desactivar">✕</button>
-          </div>
+          {acciones_colab_html(c)}
           <span class="text-[9px] text-gray-600 group-hover:text-yellow-500/60 transition-colors font-bold">Ver historial →</span>
         </div>
       </div>
@@ -2217,6 +2546,8 @@ input[type=range]{{accent-color:#FCDB07;}}
     </div>""" for c in colaboradores_activos])}
   </div>
 </div>
+
+{tab_configuracion_html}
 
 </div><!-- /main -->
 
@@ -2234,6 +2565,8 @@ const PUESTO_ACTIVIDADES_JS = {json.dumps(PUESTO_ACTIVIDADES_SUGERIDAS)};
 const PESOS_ACTIVIDADES_JS = {json.dumps(PESOS_ACTIVIDADES)};
 const PUESTOS_EQUIPO_SUPERVISOR_JS = {json.dumps(PUESTOS_EQUIPO_SUPERVISOR)};
 const PENALIZACION_EQUIPO_SUPERVISOR_PCT = {PENALIZACION_EQUIPO_SUPERVISOR_PCT};
+const USUARIOS_DATA = {json.dumps(usuarios_list)};
+const ES_ADMIN = {json.dumps(es_admin)};
 const COLABS_DATA = COLABS;
 const EVALS_DATA  = EVALS;
 const MESES_ES_JS = ['Enero','Febrero','Marzo','Abril','Mayo','Junio','Julio','Agosto','Septiembre','Octubre','Noviembre','Diciembre'];
@@ -3476,6 +3809,74 @@ async function reactivarColab(nombre){{
 async function subirFoto(nombre,input){{
   const fd=new FormData();fd.append('file',input.files[0]);
   await fetch(`/api/colaborador/${{encodeURIComponent(nombre)}}/foto`,{{method:'POST',body:fd}});
+  location.reload();
+}}
+
+// ── Usuarios (Configuración) ────────────────────────────────────────────
+function toggleUsrPuestosBox(){{
+  const rol=document.getElementById('usr-rol').value;
+  document.getElementById('usr-puestos-box').classList.toggle('hidden', rol==='admin');
+}}
+function abrirAgregarUsuario(){{
+  document.getElementById('usr-editando').value='';
+  document.getElementById('modal-usuario-titulo').innerText='Agregar Usuario';
+  document.getElementById('btn-guardar-usuario').innerText='Agregar Usuario';
+  document.getElementById('usr-nombre').value='';
+  const usuarioInput=document.getElementById('usr-usuario');
+  usuarioInput.value='';
+  usuarioInput.removeAttribute('readonly');
+  usuarioInput.classList.remove('opacity-60');
+  document.getElementById('usr-password').value='';
+  document.getElementById('usr-pass-lbl').innerText='Contraseña';
+  document.getElementById('usr-rol').value='equipo';
+  document.querySelectorAll('.usr-puesto-chk').forEach(chk=>chk.checked=false);
+  toggleUsrPuestosBox();
+  document.getElementById('res-usuario').classList.add('hidden');
+  document.getElementById('modal-usuario').classList.remove('hidden');
+}}
+function abrirEditarUsuario(usuario){{
+  const u=USUARIOS_DATA.find(x=>x.usuario===usuario);
+  if(!u)return;
+  document.getElementById('usr-editando').value=usuario;
+  document.getElementById('modal-usuario-titulo').innerText='Editar Usuario';
+  document.getElementById('btn-guardar-usuario').innerText='Guardar Cambios';
+  document.getElementById('usr-nombre').value=u.nombre||'';
+  const usuarioInput=document.getElementById('usr-usuario');
+  usuarioInput.value=u.usuario;
+  usuarioInput.setAttribute('readonly','readonly');
+  usuarioInput.classList.add('opacity-60');
+  document.getElementById('usr-password').value='';
+  document.getElementById('usr-pass-lbl').innerText='Nueva contraseña (déjalo en blanco para no cambiarla)';
+  document.getElementById('usr-rol').value=u.rol;
+  document.querySelectorAll('.usr-puesto-chk').forEach(chk=>{{chk.checked=(u.puestos_equipo||[]).includes(chk.value);}});
+  toggleUsrPuestosBox();
+  document.getElementById('res-usuario').classList.add('hidden');
+  document.getElementById('modal-usuario').classList.remove('hidden');
+}}
+async function guardarUsuario(){{
+  const editando=document.getElementById('usr-editando').value;
+  const nombre=document.getElementById('usr-nombre').value.trim();
+  const usuario=document.getElementById('usr-usuario').value.trim();
+  const password=document.getElementById('usr-password').value;
+  const rol=document.getElementById('usr-rol').value;
+  const puestos_equipo=Array.from(document.querySelectorAll('.usr-puesto-chk:checked')).map(el=>el.value);
+  if(!nombre||!usuario){{showRes('res-usuario','⚠ Completa el nombre y el usuario.','err');return;}}
+  if(rol==='equipo' && !puestos_equipo.length){{showRes('res-usuario','⚠ Marca al menos un puesto a su cargo.','err');return;}}
+  if(!editando && !password){{showRes('res-usuario','⚠ Escribe una contraseña.','err');return;}}
+  const metodo = editando ? 'PUT' : 'POST';
+  const url = editando ? `/api/usuario/${{encodeURIComponent(editando)}}` : '/api/usuario';
+  const r=await fetch(url,{{method:metodo,headers:{{'Content-Type':'application/json'}},
+    body:JSON.stringify({{nombre,usuario,password:password||null,rol,puestos_equipo}})}});
+  if(r.ok){{showRes('res-usuario',editando?'✓ Usuario actualizado.':'✓ Usuario agregado.','ok');setTimeout(()=>location.reload(),800);}}
+  else showRes('res-usuario','⚠ '+(await r.json()).detail,'err');
+}}
+async function desactivarUsuario(usuario){{
+  if(!confirm(`¿Desactivar a ${{usuario}}? Ya no podrá iniciar sesión, pero su cuenta se conserva y la puedes reactivar después.`))return;
+  const r=await fetch(`/api/usuario/${{encodeURIComponent(usuario)}}`,{{method:'DELETE'}});
+  if(r.ok) location.reload(); else alert('⚠ '+(await r.json()).detail);
+}}
+async function reactivarUsuario(usuario){{
+  await fetch(`/api/usuario/${{encodeURIComponent(usuario)}}/activar`,{{method:'PATCH'}});
   location.reload();
 }}
 
