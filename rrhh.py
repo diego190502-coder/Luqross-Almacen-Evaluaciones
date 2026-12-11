@@ -371,7 +371,7 @@ CHECKLISTS_SCHEMA = {
         "tipo": "checklist4",
         "opciones": ["SI", "NO", "N/A", "OTRO"],
         "header": [
-            {"key": "unidad", "label": "Unidad", "tipo": "texto"},
+            {"key": "unidad", "label": "Unidad", "tipo": "texto", "mayusculas": True},
             {"key": "marca", "label": "Marca", "tipo": "texto"},
             {"key": "modelo", "label": "Modelo", "tipo": "texto"},
             {"key": "odometro", "label": "Odómetro", "tipo": "texto"},
@@ -406,28 +406,29 @@ CHECKLISTS_SCHEMA = {
         "tipo": "checklist2",
         "opciones": ["SE REALIZÓ", "NO SE REALIZÓ"],
         "header": [
-            {"key": "unidad", "label": "Unidad", "tipo": "texto"},
-            {"key": "operador", "label": "Operador", "tipo": "texto"},
+            {"key": "unidad", "label": "Unidad", "tipo": "texto", "mayusculas": True},
+            {"key": "placas", "label": "Placas", "tipo": "texto", "mayusculas": True},
+            {"key": "operador", "label": "Operador", "tipo": "texto", "mayusculas": True},
         ],
         "secciones": [
-            {"titulo": "1. CABINA INTERIOR", "items": [
+            {"titulo": "CABINA INTERIOR", "items": [
                 "Piso y alfombras libres de basura, polvo y lodo.",
                 "Asientos y vestiduras limpias y sin manchas visibles.",
                 "Tablero, volante y controles libres de polvo.",
                 "Compartimientos y guantera ordenados y libres de objetos innecesarios.",
                 "Ventanas, espejos y parabrisas (por dentro) limpios.",
             ]},
-            {"titulo": "2. CAJA / ÁREA DE CARGA (INTERIOR)", "items": [
+            {"titulo": "CAJA / ÁREA DE CARGA (INTERIOR)", "items": [
                 "Compartimientos y guantera ordenados y libres de objetos innecesarios.",
                 "Paredes internas de la caja/contenedor limpias (sin marcas de lodo o grasa).",
                 "Herramientas de apoyo (gatos, llaves) guardadas en su lugar y limpias.",
             ]},
-            {"titulo": "3. CARROCERÍA (EXTERIOR)", "items": [
+            {"titulo": "CARROCERÍA (EXTERIOR)", "items": [
                 "Carrocería lavada o limpiada (libre de lodo, polvo excesivo o suciedad visible).",
                 "Faros, luces traseras y direccionales limpios y visibles.",
                 "Rines y llantas (laterales) limpias de lodo seco o excesivo.",
             ]},
-            {"titulo": "4. DOCUMENTACIÓN Y SEGURIDAD (ORDEN)", "items": [
+            {"titulo": "DOCUMENTACIÓN Y SEGURIDAD (ORDEN)", "items": [
                 "Toda la documentación de la unidad (copias) organizada y accesible.",
                 "Extintor y equipo de emergencia limpios y visibles.",
             ]},
@@ -458,9 +459,6 @@ def _esc_pdf(s):
     dentro de un Paragraph de reportlab, que interpreta el texto como XML."""
     from xml.sax.saxutils import escape
     return escape(str(s if s is not None else ""))
-
-import re as _re_mod
-_re_seccion_numerada = _re_mod.compile(r"^\s*\d+\.\s")
 
 _DIAS_ES  = ["lunes", "martes", "miércoles", "jueves", "viernes", "sábado", "domingo"]
 _MESES_ES = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio",
@@ -531,17 +529,23 @@ def generar_checklist_pdf(codigo, schema, datos, nombre_usuario):
 
     story = []
 
-    # ── Encabezado: logo (el mismo que usa la app) + título + código/versión,
-    # y abajo las fechas de emisión/revisión cuando el formato las trae ─────
-    logo_path = "static/logo.png"
-    if os.path.exists(logo_path):
-        logo_cell = Image(logo_path, width=26*mm, height=13*mm)
-    else:
-        logo_cell = Paragraph("<b>LUQROSS<br/>AUTOMOTRIZ</b>",
-                               ParagraphStyle("logotxt", parent=estilos["Normal"], fontSize=11,
-                                              alignment=TA_CENTER, textColor=NEGRO))
+    # ── Encabezado: igual que trae impreso el formato oficial — el logo de
+    # Grupo Luqross a la izquierda, el de Luqross Automotriz a la derecha, y
+    # en medio el nombre del formato + código/versión ───────────────────────
+    def _logo_cell(path, ancho_mm, alto_mm, texto_fallback):
+        """Logo real si el archivo está presente (como en el servidor); si no
+        (p.ej. corriendo fuera del repo), un texto de respaldo para que el
+        documento no se rompa."""
+        if os.path.exists(path):
+            return Image(path, width=ancho_mm*mm, height=alto_mm*mm, kind="proportional")
+        return Paragraph(f"<b>{_esc_pdf(texto_fallback)}</b>",
+                          ParagraphStyle("logotxt", parent=estilos["Normal"], fontSize=10,
+                                         alignment=TA_CENTER, textColor=NEGRO))
+
+    logo_izq = _logo_cell("static/logo_grupo_luqross.png", 20, 20, "GRUPO\nLUQROSS")
+    logo_der = _logo_cell("static/logo.png", 20, 20, "LUQROSS\nAUTOMOTRIZ")
     titulo_p = Paragraph(f"<b>{_esc_pdf(schema['nombre'])}</b>",
-                          ParagraphStyle("titulo", parent=estilos["Normal"], fontSize=14,
+                          ParagraphStyle("titulo", parent=estilos["Normal"], fontSize=13,
                                          alignment=TA_CENTER, textColor=NEGRO))
     codigo_txt = f"<b>Código:</b> {_esc_pdf(codigo)}"
     codigo_txt += f"<br/><b>Versión:</b> {_esc_pdf(schema['version'])}" if schema.get("version") else \
@@ -549,13 +553,13 @@ def generar_checklist_pdf(codigo, schema, datos, nombre_usuario):
     codigo_p = Paragraph(codigo_txt,
                           ParagraphStyle("codigo", parent=estilos["Normal"], fontSize=8,
                                          alignment=TA_CENTER, textColor=GRIS))
-    encabezado_tabla = Table([[logo_cell, titulo_p, codigo_p]],
-                              colWidths=[ANCHO*0.22, ANCHO*0.52, ANCHO*0.26])
+    encabezado_tabla = Table([[logo_izq, titulo_p, codigo_p, logo_der]],
+                              colWidths=[ANCHO*0.16, ANCHO*0.42, ANCHO*0.22, ANCHO*0.20])
     encabezado_tabla.setStyle(TableStyle([
         ("BOX", (0,0), (-1,-1), 1.2, NEGRO),
         ("INNERGRID", (0,0), (-1,-1), 0.6, GRIS_BORDE),
         ("VALIGN", (0,0), (-1,-1), "MIDDLE"),
-        ("ALIGN", (0,0), (0,0), "CENTER"),
+        ("ALIGN", (0,0), (0,0), "CENTER"), ("ALIGN", (3,0), (3,0), "CENTER"),
         ("TOPPADDING", (0,0), (-1,-1), 6), ("BOTTOMPADDING", (0,0), (-1,-1), 6),
         ("LEFTPADDING", (0,0), (-1,-1), 8), ("RIGHTPADDING", (0,0), (-1,-1), 8),
     ]))
@@ -577,15 +581,24 @@ def generar_checklist_pdf(codigo, schema, datos, nombre_usuario):
     header_en_tabla = bool(schema.get("header_en_tabla"))
 
     # Título grande + fecha de hoy en español, igual que en la hoja impresa
-    # (solo para los formatos que piden encabezado completo tipo membrete).
+    # (solo para los formatos que piden encabezado completo tipo membrete) —
+    # con los iconos de las marcas del grupo, igual que trae el Excel oficial.
     if header_en_tabla:
-        fila_titulo = Table([[
-            Paragraph(f"<b>{_esc_pdf(schema['nombre']).upper()}</b>",
-                      ParagraphStyle("titulogde", parent=estilos["Normal"], fontSize=15, textColor=NEGRO)),
-            Paragraph(_esc_pdf(_fecha_larga_es(datetime.now())),
+        iconos_path = "static/iconos_formato.png"
+        titulo_cols = []
+        if os.path.exists(iconos_path):
+            icono_img = Image(iconos_path, width=20*mm, height=9.6*mm, kind="proportional")
+            titulo_cols.append(icono_img)
+        titulo_cols.append(Paragraph(f"<b>{_esc_pdf(schema['nombre']).upper()}</b>",
+                      ParagraphStyle("titulogde", parent=estilos["Normal"], fontSize=15, textColor=NEGRO)))
+        titulo_cols.append(Paragraph(_esc_pdf(_fecha_larga_es(datetime.now())),
                       ParagraphStyle("fechahoy", parent=estilos["Normal"], fontSize=9,
-                                     alignment=TA_RIGHT, textColor=GRIS)),
-        ]], colWidths=[ANCHO*0.68, ANCHO*0.32])
+                                     alignment=TA_RIGHT, textColor=GRIS)))
+        if len(titulo_cols) == 3:
+            anchos_titulo = [ANCHO*0.17, ANCHO*0.55, ANCHO*0.28]
+        else:
+            anchos_titulo = [ANCHO*0.68, ANCHO*0.32]
+        fila_titulo = Table([titulo_cols], colWidths=anchos_titulo)
         fila_titulo.setStyle(TableStyle([("VALIGN", (0,0), (-1,-1), "MIDDLE")]))
         story.append(fila_titulo)
         story.append(Spacer(1, 8))
@@ -594,11 +607,18 @@ def generar_checklist_pdf(codigo, schema, datos, nombre_usuario):
     # salvo que el formato pida mostrarlos dentro de la propia rejilla (como
     # trae F-CLA-015 de fábrica: "UNIDAD: ___  OPERADOR: ___" en el propio
     # renglón de encabezado de la tabla) ────────────────────────────────────
+    def _val_header(campo):
+        """Valor de un campo de encabezado, forzando MAYÚSCULAS cuando el
+        campo lo pide (p.ej. Unidad/Operador/Placas) — por si el navegador
+        no llegó a aplicar el oninput (API directa, JS deshabilitado, etc.)."""
+        val = (datos.get("header") or {}).get(campo["key"], "")
+        return val.upper() if campo.get("mayusculas") and val else val
+
     campos_header = schema.get("header", [])
     if campos_header and not header_en_tabla:
         filas_h, fila_act = [], []
         for campo in campos_header:
-            val = (datos.get("header") or {}).get(campo["key"], "")
+            val = _val_header(campo)
             fila_act.append(Paragraph(f"<b>{_esc_pdf(campo['label'])}:</b> {_esc_pdf(val) or '—'}", celda))
             if len(fila_act) == 2:
                 filas_h.append(fila_act); fila_act = []
@@ -633,7 +653,7 @@ def generar_checklist_pdf(codigo, schema, datos, nombre_usuario):
         if header_en_tabla and campos_header:
             partes = []
             for campo in campos_header:
-                val = (datos.get("header") or {}).get(campo["key"], "")
+                val = _val_header(campo)
                 partes.append(f"{_esc_pdf(campo['label']).upper()}: {_esc_pdf(val) or '_____'}")
             col1_header = Paragraph("&nbsp;&nbsp;&nbsp;&nbsp;".join(partes), th_cel_l)
         else:
@@ -650,17 +670,15 @@ def generar_checklist_pdf(codigo, schema, datos, nombre_usuario):
 
         for si, seccion in enumerate(schema["secciones"], 1):
             filas_banda.append(len(filas))
-            # Algunos formatos (p.ej. F-CLA-015) ya traen el número incluido en
-            # el propio título ("1. CABINA INTERIOR") porque así está en el Excel
-            # original — no lo dupliquemos anteponiendo otro número.
-            titulo_sec = seccion["titulo"]
-            if _re_seccion_numerada.match(titulo_sec):
-                texto_banda = titulo_sec
-            else:
-                texto_banda = f"{si}. {titulo_sec}"
-            filas.append([Paragraph(f"<b>{_esc_pdf(texto_banda)}</b>",
-                                     ParagraphStyle("sec", parent=estilos["Normal"], fontSize=10.5,
-                                                     textColor=colors.white))] + [""] * (len(anchos) - 1))
+            # Igual que en el Excel oficial: el número de la sección se queda
+            # en su propia columna (no se fusiona), y el título ocupa el resto
+            # del renglón — por eso el título en el esquema va sin el número.
+            num_sec = Paragraph(f"<b>{si}</b>",
+                                 ParagraphStyle("secnum", parent=celda_c, fontSize=10.5))
+            titulo_banda = Paragraph(f"<b>{_esc_pdf(seccion['titulo'])}</b>",
+                                      ParagraphStyle("sec", parent=estilos["Normal"], fontSize=10.5,
+                                                      alignment=TA_CENTER, textColor=NEGRO))
+            filas.append([num_sec, titulo_banda] + [""] * (len(anchos) - 2))
 
             for ii, item in enumerate(seccion["items"], 1):
                 clave = f"{si-1}.{ii-1}"
@@ -692,8 +710,8 @@ def generar_checklist_pdf(codigo, schema, datos, nombre_usuario):
         ]
         for fi in filas_banda:
             estilo_tabla += [
-                ("SPAN", (0, fi), (-1, fi)),
-                ("BACKGROUND", (0, fi), (-1, fi), NEGRO),
+                ("SPAN", (1, fi), (-1, fi)),
+                ("BACKGROUND", (0, fi), (-1, fi), GRIS_CLARO),
                 ("TOPPADDING", (0, fi), (-1, fi), 5), ("BOTTOMPADDING", (0, fi), (-1, fi), 5),
                 ("LEFTPADDING", (0, fi), (-1, fi), 6),
             ]
@@ -731,15 +749,21 @@ def generar_checklist_pdf(codigo, schema, datos, nombre_usuario):
     # incrusta(n) como imagen; si no, se deja la línea en blanco para firmar
     # a mano al imprimir ─────────────────────────────────────────────────────
     if schema.get("firmas"):
+        # Igual que el recuadro del Excel oficial: el puesto arriba
+        # ("RESPONSABLE DE UNIDAD"), la firma en medio, y "NOMBRE FIRMA"
+        # debajo de la línea.
+        etiqueta_rol_c = ParagraphStyle("rolfirma", parent=celda_c, fontName="Helvetica-Bold", fontSize=9)
+        nombre_firma_c = ParagraphStyle("nombrefirma", parent=celda_c, fontName="Helvetica-Bold", fontSize=8.5)
         etiquetas = schema["firmas"]
         firmas_datos = datos.get("firmas") or []
         n = len(etiquetas)
         bloques = []
         for i, etiqueta in enumerate(etiquetas):
             firma_b64 = firmas_datos[i] if i < len(firmas_datos) else None
+            rol_p = Paragraph(_esc_pdf(etiqueta).upper(), etiqueta_rol_c)
             img_o_linea = _firma_flowable(firma_b64, 55*mm, 26*mm, normal_c, halign="CENTER")
-            etiqueta_p = Paragraph(f"<b>{_esc_pdf(etiqueta)}</b>", celda_c)
-            bloques.append([img_o_linea, Spacer(1, 4), etiqueta_p])
+            nombre_firma_p = Paragraph("NOMBRE FIRMA", nombre_firma_c)
+            bloques.append([rol_p, Spacer(1, 6), img_o_linea, Spacer(1, 2), nombre_firma_p])
         story.append(Spacer(1, 22))
         fila_firmas = Table([bloques], colWidths=[ANCHO/n]*n)
         fila_firmas.setStyle(TableStyle([("VALIGN", (0,0), (-1,-1), "BOTTOM")]))
@@ -3339,10 +3363,13 @@ function campoHeaderHtml(campo) {{
   // font-size:16px es a propósito — con menos de 16px, Safari en iPad hace
   // zoom automático al tocar el campo, lo que puede sentirse como que "no
   // deja escribir" mientras la página se reacomoda.
+  const mayus = campo.mayusculas
+    ? ' style="font-size:16px;text-transform:uppercase;" oninput="this.value=this.value.toUpperCase()"'
+    : ' style="font-size:16px;"';
   return `
     <div>
       <label class="lbl">${{escAttr(campo.label)}}</label>
-      <input type="${{tipo}}" id="chk-h-${{campo.key}}" class="field" style="font-size:16px;" autocomplete="off" value="${{escAttr(valorDefault)}}">
+      <input type="${{tipo}}" id="chk-h-${{campo.key}}" class="field"${{mayus}} autocomplete="off" value="${{escAttr(valorDefault)}}">
     </div>`;
 }}
 
