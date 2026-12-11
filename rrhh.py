@@ -389,6 +389,70 @@ CHECKLISTS_SCHEMA = {
         "fecha_revision": "25/08/2025",
         "firma": "Firma de quien recibe/entrega la unidad",
     },
+    "F-CLA-007": {
+        # Versión ampliada del F-CLA-007 original: se le metió todo lo que
+        # iba a ser el F-CLA-020 (Pausas Activas + Seguridad, ya recortado de
+        # montacargas/carga vigente) para no lanzar un formato nuevo — nada
+        # más se actualizó este. Se llena una sola vez a la semana, el
+        # viernes. El título "Pasillos y Áreas de Tránsito" de la sección de
+        # racks venía repetido por error en el Excel original; aquí ya dice
+        # "Racks y Estanterías".
+        "nombre": "Bitácora Semanal de Limpieza, Seguridad y Pausas Activas (solo viernes)",
+        "tipo": "checklist2",
+        "opciones": ["SE REALIZÓ", "NO SE REALIZÓ"],
+        "header": [
+            {"key": "fecha", "label": "Fecha (viernes)", "tipo": "fecha"},
+        ],
+        "secciones": [
+            {"titulo": "PAUSAS ACTIVAS", "items": [
+                "Pausa activa de la mañana realizada con el personal (5 a 10 min).",
+                "Pausa activa de la tarde realizada con el personal (5 a 10 min).",
+                "Número de participantes registrado (anotar el número en Observaciones).",
+            ]},
+            {"titulo": "SEGURIDAD", "items": [
+                "Personal con EPP completo: chaleco, guantes y calzado de seguridad.",
+                "Estación de Equipo de Protección Personal (EPP) limpia y organizada.",
+                "Montacargas operado únicamente por personal con licencia.",
+                "Extintores y gabinetes en su lugar, despejados y accesibles.",
+                "Botiquín completo y accesible.",
+                "Pasos peatonales y salidas de emergencia libres.",
+                "Señalización visible y en buen estado.",
+                "Tarimas estibadas a la altura permitida (F-CLA-014).",
+                "Área de baterías sin derrames, fugas ni cables expuestos.",
+            ]},
+            {"titulo": "PASILLOS Y ÁREAS DE TRÁNSITO", "items": [
+                "Barrido y/o aspirado de pasillos (sin obstrucciones).",
+                "Despeje de zonas amarillas (seguridad) y vías de acceso/evacuación.",
+                "Eliminación de residuos (cajas vacías, flejes, plásticos) en el suelo.",
+            ]},
+            {"titulo": "RACKS Y ESTANTERÍAS", "items": [
+                "Limpieza de polvo en la estructura de los racks y estanterías.",
+                "Material acomodado y sin sobresalir de los límites de los racks.",
+                "Revisión y corrección de etiquetas de identificación de ubicación.",
+            ]},
+            {"titulo": "TARIMAS Y MATERIAL EN STOCK", "items": [
+                "Tarimas organizadas y alineadas, sin obstruir pasillos.",
+                "Tarimas emplayadas y/o tapadas para evitar polvo.",
+                "Materiales sin contacto directo con el suelo (uso obligatorio de tarimas).",
+            ]},
+            {"titulo": "ÁREA DE RECIBO Y EMBARQUE", "items": [
+                "Limpieza de la zona de recibo (libre de escombros y embalaje sobrante).",
+                "Herramientas (patines, montacargas, rampas) estacionadas y en orden.",
+                "Contenedores de basura vacíos y tapas cerradas.",
+            ]},
+            {"titulo": "ÁREA DE SOBREINVENTARIO/ACOMODO TEMPORAL", "items": [
+                "Material temporalmente acomodado con medidas de seguridad (sin riesgo de caída).",
+            ]},
+            {"titulo": "REVISIÓN FINAL", "items": [
+                "El almacén quedó en condiciones óptimas para el inicio del siguiente turno.",
+            ]},
+        ],
+        "version": "1",
+        "fecha_emision": "20/10/2025",
+        "fecha_revision": "22/10/2025",
+        "obs_label": "INF",
+        "firmas": ["Supervisor de Piso", "Coordinación de Logística y Almacén"],
+    },
     "F-CLA-009": {
         "nombre": "Salida de Material — Centro de Carga",
         "tipo": "tabla",
