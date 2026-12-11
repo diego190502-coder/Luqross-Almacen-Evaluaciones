@@ -2035,7 +2035,7 @@ def pagina(request: Request):
 </div>
 
 <!-- MODAL checklist dinámico -->
-<div id="modal-checklist" class="hidden fixed inset-0 z-50 bg-gray-950/95 backdrop-blur-sm flex items-start sm:items-center justify-center p-0 sm:p-4 overflow-y-auto">
+<div id="modal-checklist" class="hidden fixed inset-0 z-50 bg-gray-950/95 backdrop-blur-sm flex items-start justify-center p-0 sm:p-4 overflow-y-auto">
   <div class="bg-gray-900 sm:border sm:border-gray-800 sm:rounded-2xl p-4 sm:p-6 w-full sm:max-w-2xl min-h-screen sm:min-h-0 space-y-4">
     <div class="flex justify-between items-start sticky top-0 bg-gray-900 pb-2 z-10 border-b border-gray-800">
       <div>
