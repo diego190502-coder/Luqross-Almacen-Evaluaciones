@@ -384,6 +384,9 @@ CHECKLISTS_SCHEMA = {
             {"titulo": "LLANTAS", "items": ["Llanta 1", "Llanta 2", "Llanta 3", "Llanta 4", "Llanta refacción", "Rines"]},
             {"titulo": "EXTERIOR", "items": ["Parabrisas", "Antena de radio", "Limpiaparabrisas", "Espejos laterales", "Placa delantera", "Placa trasera", "Tapón de gasolina"]},
         ],
+        "version": "0",
+        "fecha_emision": "13/08/2025",
+        "fecha_revision": "25/08/2025",
         "firma": "Firma de quien recibe/entrega la unidad",
     },
     "F-CLA-009": {
@@ -429,7 +432,12 @@ CHECKLISTS_SCHEMA = {
                 "Extintor y equipo de emergencia limpios y visibles.",
             ]},
         ],
-        "firma": "Firma del operador",
+        "version": "0",
+        "fecha_emision": "22/10/2025",
+        "fecha_revision": "22/10/2025",
+        "obs_label": "INF",
+        "header_en_tabla": True,
+        "firmas": ["Responsable de Unidad", "Responsable del Área"],
     },
     "F-CLA-016": {
         "nombre": "Traspaso de Material — Centro de Carga",
@@ -451,6 +459,38 @@ def _esc_pdf(s):
     from xml.sax.saxutils import escape
     return escape(str(s if s is not None else ""))
 
+import re as _re_mod
+_re_seccion_numerada = _re_mod.compile(r"^\s*\d+\.\s")
+
+_DIAS_ES  = ["lunes", "martes", "miércoles", "jueves", "viernes", "sábado", "domingo"]
+_MESES_ES = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio",
+             "agosto", "septiembre", "octubre", "noviembre", "diciembre"]
+
+def _fecha_larga_es(dt):
+    """'jueves, 10 de diciembre de 2026' — sin depender del locale del
+    servidor (Railway no siempre trae instalado el locale es_MX)."""
+    return f"{_DIAS_ES[dt.weekday()]}, {dt.day} de {_MESES_ES[dt.month - 1]} de {dt.year}"
+
+def _firma_flowable(firma_b64, ancho, alto, estilo_linea, halign="LEFT"):
+    """Si llegó una firma dibujada (base64, desde el pad del iPad) la decodifica
+    e incrusta como imagen; si no hay firma o no se puede leer, regresa una
+    línea en blanco para firmar a mano."""
+    from reportlab.platypus import Image, Paragraph
+    firma_b64 = (firma_b64 or "").strip()
+    if firma_b64:
+        try:
+            import re as _re
+            m = _re.match(r"^data:image/\w+;base64,(.*)$", firma_b64, _re.S)
+            raw = m.group(1) if m else firma_b64
+            firma_bytes = base64.b64decode(raw)
+            firma_buf = io.BytesIO(firma_bytes)
+            img = Image(firma_buf, width=ancho, height=alto, kind="proportional")
+            img.hAlign = halign
+            return img
+        except Exception as ex:
+            print(f"⚠ No se pudo incrustar una firma de checklist: {ex}")
+    return Paragraph("________________________________", estilo_linea)
+
 def generar_checklist_pdf(codigo, schema, datos, nombre_usuario):
     """Genera el PDF descargable de un checklist lleno, armado como una
     tabla/rejilla — igual que se ve e imprime el formato oficial en Excel —
@@ -460,16 +500,16 @@ def generar_checklist_pdf(codigo, schema, datos, nombre_usuario):
     from reportlab.lib.pagesizes import letter, landscape
     from reportlab.lib.units import mm
     from reportlab.lib import colors
-    from reportlab.lib.enums import TA_CENTER, TA_LEFT
+    from reportlab.lib.enums import TA_CENTER, TA_LEFT, TA_RIGHT
     from reportlab.lib.styles import getSampleStyleSheet, ParagraphStyle
-    from reportlab.platypus import (SimpleDocTemplate, Table, TableStyle, Paragraph,
-                                     Spacer, Image, KeepTogether)
+    from reportlab.platypus import SimpleDocTemplate, Table, TableStyle, Paragraph, Spacer, Image
 
     NEGRO       = colors.HexColor("#05070A")
     AZUL        = colors.HexColor("#1D9BD7")
     GRIS        = colors.HexColor("#6B7280")
     GRIS_CLARO  = colors.HexColor("#F3F4F6")
     GRIS_BORDE  = colors.HexColor("#9CA3AF")
+    VERDE_MARCA = colors.HexColor("#A7F3D0")
 
     tipo = schema["tipo"]
     pagesize = landscape(letter) if tipo == "checklist4" else letter
@@ -481,15 +521,18 @@ def generar_checklist_pdf(codigo, schema, datos, nombre_usuario):
     ANCHO = doc.width  # en puntos — todo el ancho útil de la hoja
 
     estilos = getSampleStyleSheet()
-    normal  = ParagraphStyle("normal9", parent=estilos["Normal"], fontSize=9, leading=12)
-    celda   = ParagraphStyle("celda", parent=estilos["Normal"], fontSize=8.5, leading=10.5)
-    celda_c = ParagraphStyle("celda_c", parent=celda, alignment=TA_CENTER)
-    th_cel  = ParagraphStyle("th", parent=celda_c, textColor=colors.white, fontName="Helvetica-Bold")
-    pie     = ParagraphStyle("pie", parent=estilos["Normal"], fontSize=8, textColor=GRIS, fontName="Helvetica-Oblique")
+    normal   = ParagraphStyle("normal9", parent=estilos["Normal"], fontSize=9, leading=12)
+    normal_c = ParagraphStyle("normal9c", parent=normal, alignment=TA_CENTER)
+    celda    = ParagraphStyle("celda", parent=estilos["Normal"], fontSize=8.5, leading=10.5)
+    celda_c  = ParagraphStyle("celda_c", parent=celda, alignment=TA_CENTER)
+    th_cel   = ParagraphStyle("th", parent=celda_c, textColor=colors.white, fontName="Helvetica-Bold")
+    th_cel_l = ParagraphStyle("th_l", parent=th_cel, alignment=TA_LEFT)
+    pie      = ParagraphStyle("pie", parent=estilos["Normal"], fontSize=8, textColor=GRIS, fontName="Helvetica-Oblique")
 
     story = []
 
-    # ── Encabezado: logo (el mismo que usa la app) + título + código ───────
+    # ── Encabezado: logo (el mismo que usa la app) + título + código/versión,
+    # y abajo las fechas de emisión/revisión cuando el formato las trae ─────
     logo_path = "static/logo.png"
     if os.path.exists(logo_path):
         logo_cell = Image(logo_path, width=26*mm, height=13*mm)
@@ -500,8 +543,10 @@ def generar_checklist_pdf(codigo, schema, datos, nombre_usuario):
     titulo_p = Paragraph(f"<b>{_esc_pdf(schema['nombre'])}</b>",
                           ParagraphStyle("titulo", parent=estilos["Normal"], fontSize=14,
                                          alignment=TA_CENTER, textColor=NEGRO))
-    codigo_p = Paragraph(f"<b>Código:</b> {_esc_pdf(codigo)}<br/><b>Generado:</b> "
-                          f"{datetime.now().strftime('%d/%m/%Y %H:%M')}",
+    codigo_txt = f"<b>Código:</b> {_esc_pdf(codigo)}"
+    codigo_txt += f"<br/><b>Versión:</b> {_esc_pdf(schema['version'])}" if schema.get("version") else \
+                  f"<br/><b>Generado:</b> {datetime.now().strftime('%d/%m/%Y %H:%M')}"
+    codigo_p = Paragraph(codigo_txt,
                           ParagraphStyle("codigo", parent=estilos["Normal"], fontSize=8,
                                          alignment=TA_CENTER, textColor=GRIS))
     encabezado_tabla = Table([[logo_cell, titulo_p, codigo_p]],
@@ -515,11 +560,42 @@ def generar_checklist_pdf(codigo, schema, datos, nombre_usuario):
         ("LEFTPADDING", (0,0), (-1,-1), 8), ("RIGHTPADDING", (0,0), (-1,-1), 8),
     ]))
     story.append(encabezado_tabla)
-    story.append(Spacer(1, 8))
 
-    # ── Campos de encabezado (Unidad, Operador, Fecha, etc.) ────────────────
+    if schema.get("fecha_emision") or schema.get("fecha_revision"):
+        fechas_tabla = Table([[
+            Paragraph(f"<b>Fecha de Emisión:</b> {_esc_pdf(schema.get('fecha_emision') or '—')}", celda),
+            Paragraph(f"<b>Fecha de Última Revisión:</b> {_esc_pdf(schema.get('fecha_revision') or '—')}", celda),
+        ]], colWidths=[ANCHO/2, ANCHO/2])
+        fechas_tabla.setStyle(TableStyle([
+            ("BOX", (0,0), (-1,-1), 0.6, GRIS_BORDE), ("INNERGRID", (0,0), (-1,-1), 0.5, GRIS_BORDE),
+            ("TOPPADDING", (0,0), (-1,-1), 4), ("BOTTOMPADDING", (0,0), (-1,-1), 4),
+            ("LEFTPADDING", (0,0), (-1,-1), 8),
+        ]))
+        story.append(fechas_tabla)
+    story.append(Spacer(1, 10))
+
+    header_en_tabla = bool(schema.get("header_en_tabla"))
+
+    # Título grande + fecha de hoy en español, igual que en la hoja impresa
+    # (solo para los formatos que piden encabezado completo tipo membrete).
+    if header_en_tabla:
+        fila_titulo = Table([[
+            Paragraph(f"<b>{_esc_pdf(schema['nombre']).upper()}</b>",
+                      ParagraphStyle("titulogde", parent=estilos["Normal"], fontSize=15, textColor=NEGRO)),
+            Paragraph(_esc_pdf(_fecha_larga_es(datetime.now())),
+                      ParagraphStyle("fechahoy", parent=estilos["Normal"], fontSize=9,
+                                     alignment=TA_RIGHT, textColor=GRIS)),
+        ]], colWidths=[ANCHO*0.68, ANCHO*0.32])
+        fila_titulo.setStyle(TableStyle([("VALIGN", (0,0), (-1,-1), "MIDDLE")]))
+        story.append(fila_titulo)
+        story.append(Spacer(1, 8))
+
+    # ── Campos de encabezado (Unidad, Operador, Fecha, etc.) — en caja aparte,
+    # salvo que el formato pida mostrarlos dentro de la propia rejilla (como
+    # trae F-CLA-015 de fábrica: "UNIDAD: ___  OPERADOR: ___" en el propio
+    # renglón de encabezado de la tabla) ────────────────────────────────────
     campos_header = schema.get("header", [])
-    if campos_header:
+    if campos_header and not header_en_tabla:
         filas_h, fila_act = [], []
         for campo in campos_header:
             val = (datos.get("header") or {}).get(campo["key"], "")
@@ -541,31 +617,50 @@ def generar_checklist_pdf(codigo, schema, datos, nombre_usuario):
         story.append(Spacer(1, 10))
 
     if tipo in ("checklist2", "checklist4"):
-        # Rejilla # | Descripción | <una columna por opción, con ☑/☐> | Obs. —
-        # el mismo esquema de columnas que trae el Excel original.
+        # Una sola rejilla continua (# | Descripción | una columna por opción,
+        # marcada en verde | observación opcional), con los separadores de
+        # sección como renglones de la misma tabla — igual que imprime el
+        # Excel oficial, en vez de bloques sueltos con espacio entre ellos.
         opciones = schema["opciones"]
         n_op = len(opciones)
+        obs_label = schema.get("obs_label")  # None → sin columna de observación (fiel al original, p.ej. F-CLA-001)
         col_num = 9*mm
-        col_obs = 34*mm
+        col_obs = 34*mm if obs_label else 0
         col_op  = 15*mm if n_op <= 2 else 13*mm
         col_desc = ANCHO - col_num - col_obs - (col_op * n_op)
+        anchos = [col_num, col_desc] + [col_op]*n_op + ([col_obs] if obs_label else [])
+
+        if header_en_tabla and campos_header:
+            partes = []
+            for campo in campos_header:
+                val = (datos.get("header") or {}).get(campo["key"], "")
+                partes.append(f"{_esc_pdf(campo['label']).upper()}: {_esc_pdf(val) or '_____'}")
+            col1_header = Paragraph("&nbsp;&nbsp;&nbsp;&nbsp;".join(partes), th_cel_l)
+        else:
+            col1_header = Paragraph(f"<b>{_esc_pdf(schema.get('desc_label', 'DESCRIPCION'))}</b>", th_cel)
+
+        encabezado = [Paragraph("", th_cel), col1_header]
+        encabezado += [Paragraph(f"<b>{_esc_pdf(op)}</b>", ParagraphStyle("opth", parent=th_cel, fontSize=6.8)) for op in opciones]
+        if obs_label:
+            encabezado += [Paragraph(f"<b>{_esc_pdf(obs_label)}</b>", th_cel)]
+
+        filas = [encabezado]
+        marcas = []       # (columna, fila) de cada opción marcada, para resaltarla en verde
+        filas_banda = []  # fila de cada separador de sección, para pintarla de negro y fusionarla
 
         for si, seccion in enumerate(schema["secciones"], 1):
-            banda = Table([[Paragraph(f"<b>{si}. {_esc_pdf(seccion['titulo'])}</b>",
-                                       ParagraphStyle("sec", parent=estilos["Normal"], fontSize=10.5,
-                                                       textColor=colors.white))]],
-                           colWidths=[ANCHO])
-            banda.setStyle(TableStyle([
-                ("BACKGROUND", (0,0), (-1,-1), NEGRO),
-                ("TOPPADDING", (0,0), (-1,-1), 5), ("BOTTOMPADDING", (0,0), (-1,-1), 5),
-                ("LEFTPADDING", (0,0), (-1,-1), 6),
-            ]))
-
-            encabezado = [Paragraph("<b>#</b>", th_cel), Paragraph("<b>Descripción</b>", th_cel)]
-            encabezado += [Paragraph(f"<b>{_esc_pdf(op)}</b>", ParagraphStyle("opth", parent=th_cel, fontSize=6.8)) for op in opciones]
-            encabezado += [Paragraph("<b>Obs.</b>", th_cel)]
-            filas = [encabezado]
-            marcas = []  # (fila, columna) de cada opción seleccionada, para resaltarla
+            filas_banda.append(len(filas))
+            # Algunos formatos (p.ej. F-CLA-015) ya traen el número incluido en
+            # el propio título ("1. CABINA INTERIOR") porque así está en el Excel
+            # original — no lo dupliquemos anteponiendo otro número.
+            titulo_sec = seccion["titulo"]
+            if _re_seccion_numerada.match(titulo_sec):
+                texto_banda = titulo_sec
+            else:
+                texto_banda = f"{si}. {titulo_sec}"
+            filas.append([Paragraph(f"<b>{_esc_pdf(texto_banda)}</b>",
+                                     ParagraphStyle("sec", parent=estilos["Normal"], fontSize=10.5,
+                                                     textColor=colors.white))] + [""] * (len(anchos) - 1))
 
             for ii, item in enumerate(seccion["items"], 1):
                 clave = f"{si-1}.{ii-1}"
@@ -582,27 +677,32 @@ def generar_checklist_pdf(codigo, schema, datos, nombre_usuario):
                                                            textColor=colors.HexColor("#065F46") if seleccionada else NEGRO)))
                     if seleccionada:
                         marcas.append((2 + oi, fila_idx))
-                fila.append(Paragraph(_esc_pdf(obs) or "—", celda))
+                if obs_label:
+                    fila.append(Paragraph(_esc_pdf(obs) or "—", celda))
                 filas.append(fila)
 
-            tabla = Table(filas, colWidths=[col_num, col_desc] + [col_op]*n_op + [col_obs], repeatRows=1)
-            estilo_tabla = [
-                ("BOX", (0,0), (-1,-1), 0.9, NEGRO),
-                ("INNERGRID", (0,0), (-1,-1), 0.5, GRIS_BORDE),
-                ("BACKGROUND", (0,0), (-1,0), AZUL),
-                ("VALIGN", (0,0), (-1,-1), "MIDDLE"),
-                ("TOPPADDING", (0,0), (-1,-1), 3), ("BOTTOMPADDING", (0,0), (-1,-1), 3),
-                ("LEFTPADDING", (0,0), (-1,-1), 4), ("RIGHTPADDING", (0,0), (-1,-1), 4),
-                ("ROWBACKGROUNDS", (0,1), (-1,-1), [colors.white, GRIS_CLARO]),
+        tabla = Table(filas, colWidths=anchos, repeatRows=1)
+        estilo_tabla = [
+            ("BOX", (0,0), (-1,-1), 0.9, NEGRO),
+            ("INNERGRID", (0,0), (-1,-1), 0.5, GRIS_BORDE),
+            ("BACKGROUND", (0,0), (-1,0), AZUL),
+            ("VALIGN", (0,0), (-1,-1), "MIDDLE"),
+            ("TOPPADDING", (0,0), (-1,-1), 3), ("BOTTOMPADDING", (0,0), (-1,-1), 3),
+            ("LEFTPADDING", (0,0), (-1,-1), 4), ("RIGHTPADDING", (0,0), (-1,-1), 4),
+        ]
+        for fi in filas_banda:
+            estilo_tabla += [
+                ("SPAN", (0, fi), (-1, fi)),
+                ("BACKGROUND", (0, fi), (-1, fi), NEGRO),
+                ("TOPPADDING", (0, fi), (-1, fi), 5), ("BOTTOMPADDING", (0, fi), (-1, fi), 5),
+                ("LEFTPADDING", (0, fi), (-1, fi), 6),
             ]
-            # Resalta en verde la opción marcada de cada renglón (se agrega al
-            # final para que gane sobre el rayado blanco/gris de arriba).
-            VERDE_MARCA = colors.HexColor("#A7F3D0")
-            for col_m, fila_m in marcas:
-                estilo_tabla.append(("BACKGROUND", (col_m, fila_m), (col_m, fila_m), VERDE_MARCA))
-            tabla.setStyle(TableStyle(estilo_tabla))
-            story.append(KeepTogether([banda, tabla]))
-            story.append(Spacer(1, 7))
+        # Resalta en verde la opción marcada de cada renglón.
+        for col_m, fila_m in marcas:
+            estilo_tabla.append(("BACKGROUND", (col_m, fila_m), (col_m, fila_m), VERDE_MARCA))
+        tabla.setStyle(TableStyle(estilo_tabla))
+        story.append(tabla)
+        story.append(Spacer(1, 10))
 
     elif tipo == "tabla":
         columnas = schema["columnas"]
@@ -627,27 +727,26 @@ def generar_checklist_pdf(codigo, schema, datos, nombre_usuario):
         ]))
         story.append(tabla)
 
-    # ── Firma: si llegó dibujada (iPad + Apple Pencil o dedo) se incrusta como
-    # imagen; si no, se deja la línea en blanco para firmar a mano al imprimir ──
-    if schema.get("firma"):
+    # ── Firma(s): si llegó(n) dibujada(s) en el iPad (dedo o Apple Pencil) se
+    # incrusta(n) como imagen; si no, se deja la línea en blanco para firmar
+    # a mano al imprimir ─────────────────────────────────────────────────────
+    if schema.get("firmas"):
+        etiquetas = schema["firmas"]
+        firmas_datos = datos.get("firmas") or []
+        n = len(etiquetas)
+        bloques = []
+        for i, etiqueta in enumerate(etiquetas):
+            firma_b64 = firmas_datos[i] if i < len(firmas_datos) else None
+            img_o_linea = _firma_flowable(firma_b64, 55*mm, 26*mm, normal_c, halign="CENTER")
+            etiqueta_p = Paragraph(f"<b>{_esc_pdf(etiqueta)}</b>", celda_c)
+            bloques.append([img_o_linea, Spacer(1, 4), etiqueta_p])
+        story.append(Spacer(1, 22))
+        fila_firmas = Table([bloques], colWidths=[ANCHO/n]*n)
+        fila_firmas.setStyle(TableStyle([("VALIGN", (0,0), (-1,-1), "BOTTOM")]))
+        story.append(fila_firmas)
+    elif schema.get("firma"):
         story.append(Spacer(1, 18))
-        firma_b64 = (datos.get("firma") or "").strip()
-        firma_insertada = False
-        if firma_b64:
-            try:
-                import re as _re
-                m = _re.match(r"^data:image/\w+;base64,(.*)$", firma_b64, _re.S)
-                raw = m.group(1) if m else firma_b64
-                firma_bytes = base64.b64decode(raw)
-                firma_buf = io.BytesIO(firma_bytes)
-                firma_img = Image(firma_buf, width=70*mm, height=32*mm, kind="proportional")
-                firma_img.hAlign = "LEFT"
-                story.append(firma_img)
-                firma_insertada = True
-            except Exception as ex:
-                print(f"⚠ No se pudo incrustar la firma del checklist {codigo}: {ex}")
-        if not firma_insertada:
-            story.append(Paragraph("________________________________", normal))
+        story.append(_firma_flowable(datos.get("firma"), 70*mm, 32*mm, normal, halign="LEFT"))
         story.append(Paragraph(_esc_pdf(schema["firma"]), celda))
 
     story.append(Spacer(1, 14))
@@ -3237,10 +3336,13 @@ function abrirChecklist(codigo) {{
 function campoHeaderHtml(campo) {{
   const tipo = campo.tipo === 'fecha' ? 'date' : 'text';
   const valorDefault = campo.tipo === 'fecha' ? new Date().toISOString().slice(0,10) : '';
+  // font-size:16px es a propósito — con menos de 16px, Safari en iPad hace
+  // zoom automático al tocar el campo, lo que puede sentirse como que "no
+  // deja escribir" mientras la página se reacomoda.
   return `
     <div>
       <label class="lbl">${{escAttr(campo.label)}}</label>
-      <input type="${{tipo}}" id="chk-h-${{campo.key}}" class="field" value="${{escAttr(valorDefault)}}">
+      <input type="${{tipo}}" id="chk-h-${{campo.key}}" class="field" style="font-size:16px;" autocomplete="off" value="${{escAttr(valorDefault)}}">
     </div>`;
 }}
 
@@ -3260,7 +3362,7 @@ function renderChecklistForm(codigo, schema) {{
           <div class="space-y-1.5 pb-2 border-b border-gray-800/60 last:border-0 last:pb-0">
             <p class="text-[10px] text-gray-300">${{si+1}}.${{ii+1}} ${{escAttr(item)}}</p>
             <div class="flex gap-1.5" data-opts-clave="${{clave}}">${{botones}}</div>
-            <input type="text" id="chk-obs-${{clave}}" placeholder="Observación (opcional)" class="field !py-1.5 !text-[10px]">
+            <input type="text" id="chk-obs-${{clave}}" placeholder="Observación (opcional)" class="field !py-1.5" style="font-size:16px;" autocomplete="off">
           </div>`;
       }});
       html += '</div>';
@@ -3296,15 +3398,11 @@ function renderChecklistForm(codigo, schema) {{
   }}
 
   if (schema.firma) {{
-    html += `
-      <div class="bg-gray-900/30 border border-gray-800 rounded-xl p-3 space-y-2">
-        <div class="flex items-center justify-between">
-          <p class="text-[11px] font-bold text-blue-400 uppercase">${{escAttr(schema.firma)}}</p>
-          <button type="button" id="btn-chk-firma-clear" class="text-[9px] text-gray-500 hover:text-rose-400 font-bold uppercase underline">Borrar</button>
-        </div>
-        <canvas id="chk-firma-canvas" class="w-full bg-white rounded-lg border border-gray-700" style="height:150px;touch-action:none;display:block;"></canvas>
-        <p class="text-[9px] text-gray-500">Firma aquí con el dedo o el Apple Pencil.</p>
-      </div>`;
+    html += `<div class="grid grid-cols-1 gap-3">${{bloqueFirmaHtml(0, schema.firma)}}</div>`;
+  }} else if (schema.firmas) {{
+    html += `<div class="grid grid-cols-1 sm:grid-cols-2 gap-3">` +
+      schema.firmas.map((etiqueta, i) => bloqueFirmaHtml(i, etiqueta)).join('') +
+      `</div>`;
   }}
 
   document.getElementById('checklist-form-body').innerHTML = html;
@@ -3320,30 +3418,46 @@ function renderChecklistForm(codigo, schema) {{
       btn.addEventListener('click', () => seleccionarOpcionChecklist(btn));
     }});
   }}
+  firmaPads = {{}};
   if (schema.firma) {{
-    initFirmaCanvas();
-    document.getElementById('btn-chk-firma-clear').addEventListener('click', limpiarFirma);
+    initFirmaCanvas(0);
+  }} else if (schema.firmas) {{
+    schema.firmas.forEach((_, i) => initFirmaCanvas(i));
   }}
+  document.querySelectorAll('.btn-chk-firma-clear').forEach(btn => {{
+    btn.addEventListener('click', () => limpiarFirma(parseInt(btn.dataset.idx)));
+  }});
 }}
 
-// ── Pad de firma (canvas): funciona con el dedo o con el Apple Pencil en el
-// iPad gracias a los eventos de puntero (Pointer Events), que cubren mouse,
-// touch y lápiz con una sola API ──────────────────────────────────────────
-let firmaCtx = null;
-let firmaCanvasEl = null;
-let firmaDibujando = false;
-let firmaUltimoPunto = null;
-let firmaTieneTrazo = false;
+function bloqueFirmaHtml(idx, etiqueta) {{
+  return `
+    <div class="bg-gray-900/30 border border-gray-800 rounded-xl p-3 space-y-2">
+      <div class="flex items-center justify-between">
+        <p class="text-[11px] font-bold text-blue-400 uppercase">${{escAttr(etiqueta)}}</p>
+        <button type="button" class="btn-chk-firma-clear text-[9px] text-gray-500 hover:text-rose-400 font-bold uppercase underline" data-idx="${{idx}}">Borrar</button>
+      </div>
+      <canvas id="chk-firma-canvas-${{idx}}" class="w-full bg-white rounded-lg border border-gray-700" style="height:150px;touch-action:none;display:block;"></canvas>
+      <p class="text-[9px] text-gray-500">Firma aquí con el dedo o el Apple Pencil.</p>
+    </div>`;
+}}
+
+// ── Pad(s) de firma (canvas): funcionan con el dedo o con el Apple Pencil en
+// el iPad gracias a los eventos de puntero (Pointer Events), que cubren
+// mouse, touch y lápiz con una sola API. Se guarda un estado por índice
+// porque algunos formatos (como el F-CLA-015) piden dos firmas ────────────
+let firmaPads = {{}};  // idx -> {{ ctx, canvasEl, dibujando, ultimoPunto, tieneTrazo }}
 
 function posicionEnCanvasFirma(canvas, evt) {{
   const rect = canvas.getBoundingClientRect();
   return {{ x: evt.clientX - rect.left, y: evt.clientY - rect.top }};
 }}
 
-function initFirmaCanvas() {{
-  const canvas = document.getElementById('chk-firma-canvas');
+function initFirmaCanvas(idx) {{
+  const canvas = document.getElementById(`chk-firma-canvas-${{idx}}`);
   if (!canvas) return;
-  firmaTieneTrazo = false;
+  const pad = {{ ctx: null, canvasEl: null, dibujando: false, ultimoPunto: null, tieneTrazo: false }};
+  firmaPads[idx] = pad;
+
   requestAnimationFrame(() => {{
     const dpr = window.devicePixelRatio || 1;
     const cssW = canvas.clientWidth || 300;
@@ -3357,29 +3471,29 @@ function initFirmaCanvas() {{
     ctx.lineCap = 'round';
     ctx.lineJoin = 'round';
     ctx.strokeStyle = '#111827';
-    firmaCtx = ctx;
-    firmaCanvasEl = canvas;
+    pad.ctx = ctx;
+    pad.canvasEl = canvas;
   }});
 
   const empezarFirma = (e) => {{
     e.preventDefault();
-    firmaDibujando = true;
-    firmaUltimoPunto = posicionEnCanvasFirma(canvas, e);
+    pad.dibujando = true;
+    pad.ultimoPunto = posicionEnCanvasFirma(canvas, e);
   }};
   const dibujarFirma = (e) => {{
-    if (!firmaDibujando || !firmaCtx) return;
+    if (!pad.dibujando || !pad.ctx) return;
     e.preventDefault();
     const p = posicionEnCanvasFirma(canvas, e);
     const presion = (e.pressure && e.pressure > 0) ? e.pressure : 0.5;
-    firmaCtx.lineWidth = 1.4 + presion * 2.2;
-    firmaCtx.beginPath();
-    firmaCtx.moveTo(firmaUltimoPunto.x, firmaUltimoPunto.y);
-    firmaCtx.lineTo(p.x, p.y);
-    firmaCtx.stroke();
-    firmaUltimoPunto = p;
-    firmaTieneTrazo = true;
+    pad.ctx.lineWidth = 1.4 + presion * 2.2;
+    pad.ctx.beginPath();
+    pad.ctx.moveTo(pad.ultimoPunto.x, pad.ultimoPunto.y);
+    pad.ctx.lineTo(p.x, p.y);
+    pad.ctx.stroke();
+    pad.ultimoPunto = p;
+    pad.tieneTrazo = true;
   }};
-  const terminarFirma = () => {{ firmaDibujando = false; firmaUltimoPunto = null; }};
+  const terminarFirma = () => {{ pad.dibujando = false; pad.ultimoPunto = null; }};
 
   canvas.addEventListener('pointerdown', empezarFirma);
   canvas.addEventListener('pointermove', dibujarFirma);
@@ -3388,19 +3502,21 @@ function initFirmaCanvas() {{
   canvas.addEventListener('pointercancel', terminarFirma);
 }}
 
-function limpiarFirma() {{
-  if (!firmaCtx || !firmaCanvasEl) return;
-  firmaCtx.save();
-  firmaCtx.setTransform(1, 0, 0, 1, 0, 0);
-  firmaCtx.fillStyle = '#FFFFFF';
-  firmaCtx.fillRect(0, 0, firmaCanvasEl.width, firmaCanvasEl.height);
-  firmaCtx.restore();
-  firmaTieneTrazo = false;
+function limpiarFirma(idx) {{
+  const pad = firmaPads[idx];
+  if (!pad || !pad.ctx || !pad.canvasEl) return;
+  pad.ctx.save();
+  pad.ctx.setTransform(1, 0, 0, 1, 0, 0);
+  pad.ctx.fillStyle = '#FFFFFF';
+  pad.ctx.fillRect(0, 0, pad.canvasEl.width, pad.canvasEl.height);
+  pad.ctx.restore();
+  pad.tieneTrazo = false;
 }}
 
-function obtenerFirmaDataURL() {{
-  if (!firmaCanvasEl || !firmaTieneTrazo) return null;
-  return firmaCanvasEl.toDataURL('image/png');
+function obtenerFirmaDataURL(idx) {{
+  const pad = firmaPads[idx];
+  if (!pad || !pad.canvasEl || !pad.tieneTrazo) return null;
+  return pad.canvasEl.toDataURL('image/png');
 }}
 
 function seleccionarOpcionChecklist(btn) {{
@@ -3424,12 +3540,14 @@ function agregarFilaChecklist(schema) {{
   div.dataset.filaIdx = idx;
   let inner = '';
   schema.columnas.forEach(col => {{
+    // font-size:16px evita el zoom automático de Safari en iPad al enfocar
+    // el campo (sin !important, para que sí se aplique sobre "!py-1.5").
     if (col.tipo === 'select') {{
       const opts = (col.opciones||[]).map(o => `<option value="${{escAttr(o)}}">${{escAttr(o)}}</option>`).join('');
-      inner += `<select class="field !py-1.5 !text-[10px] chk-fila-campo" data-key="${{col.key}}"><option value="">—</option>${{opts}}</select>`;
+      inner += `<select class="field !py-1.5 chk-fila-campo" style="font-size:16px;" data-key="${{col.key}}"><option value="">—</option>${{opts}}</select>`;
     }} else {{
       const tipo = col.tipo === 'numero' ? 'number' : 'text';
-      inner += `<input type="${{tipo}}" placeholder="${{escAttr(col.label)}}" class="field !py-1.5 !text-[10px] chk-fila-campo" data-key="${{col.key}}">`;
+      inner += `<input type="${{tipo}}" placeholder="${{escAttr(col.label)}}" class="field !py-1.5 chk-fila-campo" style="font-size:16px;" autocomplete="off" data-key="${{col.key}}">`;
     }}
   }});
   inner += `<button type="button" class="text-rose-500 hover:text-rose-400 font-bold px-2 btn-chk-del-fila">✕</button>`;
@@ -3484,7 +3602,9 @@ function recolectarChecklistDatos(codigo, schema) {{
   }}
 
   if (schema.firma) {{
-    payload.firma = obtenerFirmaDataURL();
+    payload.firma = obtenerFirmaDataURL(0);
+  }} else if (schema.firmas) {{
+    payload.firmas = schema.firmas.map((_, i) => obtenerFirmaDataURL(i));
   }}
 
   return payload;
