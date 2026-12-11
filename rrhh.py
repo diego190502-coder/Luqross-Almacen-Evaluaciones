@@ -463,7 +463,9 @@ CHECKLISTS_SCHEMA = {
             {"key": "estatus", "label": "Estatus", "tipo": "select", "opciones": ["Bueno", "Dañado", "Incompleto", "Otro"]},
             {"key": "destino", "label": "Destino", "tipo": "texto"},
         ],
-        "firma": "Firma de quien entrega",
+        "filas_minimas": 22,
+        "firmas": ["Firma de quien recibe", "Firma de quien entrega"],
+        "firmas_estilo_simple": True,
     },
     "F-CLA-015": {
         "nombre": "Check List Semanal Orden-Limpieza Unidades",
@@ -514,7 +516,9 @@ CHECKLISTS_SCHEMA = {
             {"key": "origen", "label": "Origen", "tipo": "texto"},
             {"key": "cantidad", "label": "Cantidad", "tipo": "numero"},
         ],
-        "firma": "Firma de quien entrega",
+        "filas_minimas": 22,
+        "firmas": ["Firma de quien recibe", "Firma de quien entrega"],
+        "firmas_estilo_simple": True,
     },
 }
 
@@ -787,25 +791,41 @@ def generar_checklist_pdf(codigo, schema, datos, nombre_usuario):
         story.append(Spacer(1, 10))
 
     elif tipo == "tabla":
+        # Igual que el Excel oficial (F-CLA-009/016): la rejilla siempre trae
+        # el mismo número de renglones numerados (filas_minimas, 22 de
+        # fábrica), con los capturados arriba y el resto en blanco — nunca
+        # se recorta a solo las filas con datos — y la numeración va fuera
+        # de la caja de la tabla, sin encabezado propio, tal como se ve en
+        # el formato impreso.
         columnas = schema["columnas"]
+        min_filas = schema.get("filas_minimas", 22)
+        num_c = ParagraphStyle("numfila", parent=celda_c, fontSize=7.5, textColor=GRIS)
         filas_datos = datos.get("filas") or []
-        encabezado = [Paragraph(f"<b>{_esc_pdf(c['label'])}</b>", th_cel) for c in columnas]
+        filas_con_datos = [
+            f for f in filas_datos
+            if any(str(f.get(c["key"], "") or "").strip() for c in columnas)
+        ]
+        total_filas = max(min_filas, len(filas_con_datos))
+        encabezado = [""] + [Paragraph(f"<b>{_esc_pdf(c['label'])}</b>", th_cel) for c in columnas]
         filas = [encabezado]
-        for fila in filas_datos:
-            if not any(str(fila.get(c["key"], "") or "").strip() for c in columnas):
-                continue
-            filas.append([Paragraph(_esc_pdf(fila.get(c["key"], "")) or "—", celda) for c in columnas])
-        if len(filas) == 1:
-            filas.append([Paragraph("—", celda) for _ in columnas])
-        ancho_col = ANCHO / len(columnas)
-        tabla = Table(filas, colWidths=[ancho_col]*len(columnas), repeatRows=1)
+        for i in range(total_filas):
+            if i < len(filas_con_datos):
+                fila_datos = filas_con_datos[i]
+                celdas = [Paragraph(_esc_pdf(fila_datos.get(c["key"], "")), celda) for c in columnas]
+            else:
+                celdas = [Paragraph("", celda) for _ in columnas]
+            filas.append([Paragraph(str(i + 1), num_c)] + celdas)
+        ancho_num = 9 * mm
+        ancho_col = (ANCHO - ancho_num) / len(columnas)
+        tabla = Table(filas, colWidths=[ancho_num] + [ancho_col]*len(columnas), repeatRows=1)
         tabla.setStyle(TableStyle([
-            ("BOX", (0,0), (-1,-1), 0.9, NEGRO),
-            ("INNERGRID", (0,0), (-1,-1), 0.5, GRIS_BORDE),
-            ("BACKGROUND", (0,0), (-1,0), AZUL),
+            ("BOX", (1,0), (-1,-1), 0.9, NEGRO),
+            ("INNERGRID", (1,0), (-1,-1), 0.5, GRIS_BORDE),
+            ("BACKGROUND", (1,0), (-1,0), AZUL),
             ("VALIGN", (0,0), (-1,-1), "MIDDLE"),
+            ("ALIGN", (0,1), (0,-1), "CENTER"),
             ("TOPPADDING", (0,0), (-1,-1), 4), ("BOTTOMPADDING", (0,0), (-1,-1), 4),
-            ("ROWBACKGROUNDS", (0,1), (-1,-1), [colors.white, GRIS_CLARO]),
+            ("ROWBACKGROUNDS", (1,1), (-1,-1), [colors.white, GRIS_CLARO]),
         ]))
         story.append(tabla)
 
@@ -821,13 +841,21 @@ def generar_checklist_pdf(codigo, schema, datos, nombre_usuario):
         etiquetas = schema["firmas"]
         firmas_datos = datos.get("firmas") or []
         n = len(etiquetas)
+        # Las tablas (F-CLA-009/016) traen en el Excel oficial solo la línea
+        # y, debajo, "FIRMA DE QUIEN RECIBE/ENTREGA" — sin rol arriba ni
+        # "NOMBRE FIRMA" aparte, a diferencia de los checklists (001/007/015).
+        estilo_simple = bool(schema.get("firmas_estilo_simple"))
         bloques = []
         for i, etiqueta in enumerate(etiquetas):
             firma_b64 = firmas_datos[i] if i < len(firmas_datos) else None
-            rol_p = Paragraph(_esc_pdf(etiqueta).upper(), etiqueta_rol_c)
             img_o_linea = _firma_flowable(firma_b64, 55*mm, 26*mm, normal_c, halign="CENTER")
-            nombre_firma_p = Paragraph("NOMBRE FIRMA", nombre_firma_c)
-            bloques.append([rol_p, Spacer(1, 6), img_o_linea, Spacer(1, 2), nombre_firma_p])
+            if estilo_simple:
+                etiqueta_p = Paragraph(_esc_pdf(etiqueta).upper(), etiqueta_rol_c)
+                bloques.append([img_o_linea, Spacer(1, 3), etiqueta_p])
+            else:
+                rol_p = Paragraph(_esc_pdf(etiqueta).upper(), etiqueta_rol_c)
+                nombre_firma_p = Paragraph("NOMBRE FIRMA", nombre_firma_c)
+                bloques.append([rol_p, Spacer(1, 6), img_o_linea, Spacer(1, 2), nombre_firma_p])
         story.append(Spacer(1, 22))
         fila_firmas = Table([bloques], colWidths=[ANCHO/n]*n)
         fila_firmas.setStyle(TableStyle([("VALIGN", (0,0), (-1,-1), "BOTTOM")]))
