@@ -390,25 +390,21 @@ CHECKLISTS_SCHEMA = {
         "firma": "Firma de quien recibe/entrega la unidad",
     },
     "F-CLA-007": {
-        # Versión ampliada del F-CLA-007 original: se le metió todo lo que
-        # iba a ser el F-CLA-020 (Pausas Activas + Seguridad, ya recortado de
-        # montacargas/carga vigente) para no lanzar un formato nuevo — nada
-        # más se actualizó este. Se llena una sola vez a la semana, el
-        # viernes. El título "Pasillos y Áreas de Tránsito" de la sección de
-        # racks venía repetido por error en el Excel original; aquí ya dice
-        # "Racks y Estanterías".
-        "nombre": "Bitácora Semanal de Limpieza, Seguridad y Pausas Activas (solo viernes)",
+        # Versión ampliada del F-CLA-007 original: se le metió la Seguridad
+        # que iba a ser el F-CLA-020 (ya recortada de montacargas/carga
+        # vigente) para no lanzar un formato nuevo — nada más se actualizó
+        # este. Pausas Activas se quitó por completo (ya no se lleva en este
+        # formato). Se llena una sola vez a la semana, el viernes. El título
+        # "Pasillos y Áreas de Tránsito" de la sección de racks venía
+        # repetido por error en el Excel original; aquí ya dice "Racks y
+        # Estanterías".
+        "nombre": "Bitácora Semanal de Limpieza y Seguridad (solo viernes)",
         "tipo": "checklist2",
         "opciones": ["SE REALIZÓ", "NO SE REALIZÓ"],
         "header": [
             {"key": "fecha", "label": "Fecha (viernes)", "tipo": "fecha"},
         ],
         "secciones": [
-            {"titulo": "PAUSAS ACTIVAS", "items": [
-                "Pausa activa de la mañana realizada con el personal (5 a 10 min).",
-                "Pausa activa de la tarde realizada con el personal (5 a 10 min).",
-                "Número de participantes registrado (anotar el número en Observaciones).",
-            ]},
             {"titulo": "SEGURIDAD", "items": [
                 "Personal con EPP completo: chaleco, guantes y calzado de seguridad.",
                 "Estación de Equipo de Protección Personal (EPP) limpia y organizada.",
