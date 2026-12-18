@@ -1304,57 +1304,6 @@ def backup(request: Request):
         headers={"Content-Disposition": f'attachment; filename="{nombre_archivo}"'},
     )
 
-@app.get("/api/backup-completo")
-def backup_completo(request: Request):
-    """Respaldo TEMPORAL para la unificación con Escanner (mismo proceso que ya se hizo
-    con Etiquetas). A diferencia de /api/backup, este SÍ incluye las fotos de colaboradores
-    e incidencias (como base64, ya que se guardan en la base como BYTEA), la tabla
-    checklists_registro completa, y la tabla usuarios (solo como respaldo histórico de
-    quién tenía cuenta y con qué rol -- sin los hashes de contraseña -- porque el login
-    propio de esta app se va a eliminar al unificar con Escanner). Quitar esta ruta en
-    cuanto se confirme que el respaldo descargado está completo y correcto."""
-    requerir_admin(request)
-
-    def con_foto_b64(fila):
-        data = fila.pop("foto_data", None)
-        tipo = fila.pop("foto_tipo", None)
-        if data is not None:
-            fila["foto_base64"] = base64.b64encode(bytes(data)).decode("ascii")
-            fila["foto_mime"] = tipo
-        return fila
-
-    colaboradores = db_fetch(
-        "SELECT nombre, puesto, actividades, actividades_inactivas, activo, foto_data, foto_tipo "
-        "FROM colaboradores ORDER BY nombre"
-    )
-    colaboradores = [con_foto_b64(c) for c in colaboradores]
-
-    incidencias = db_fetch(
-        "SELECT id, fecha, colaborador, tipo, responsable, ingresado_por, observaciones, estatus, "
-        "solucion, resuelto_por, fecha_resolucion, foto, foto_data, foto_tipo FROM incidencias ORDER BY id"
-    )
-    incidencias = [con_foto_b64(i) for i in incidencias]
-
-    datos = {
-        "generado": datetime.now().strftime("%d/%m/%Y %H:%M"),
-        "colaboradores": colaboradores,
-        "evaluaciones": db_fetch("SELECT * FROM evaluaciones ORDER BY anio,mes,dia"),
-        "incidencias": incidencias,
-        "horas": db_fetch("SELECT * FROM horas ORDER BY id"),
-        "tiempos": db_fetch("SELECT * FROM tiempos ORDER BY id"),
-        "checklists_registro": db_fetch("SELECT * FROM checklists_registro ORDER BY id"),
-        "usuarios": db_fetch(
-            "SELECT id, nombre, usuario, rol, puestos_equipo, activo, creado FROM usuarios ORDER BY id"
-        ),
-    }
-    contenido = json.dumps(datos, indent=2, ensure_ascii=False, default=str)
-    nombre_archivo = f"respaldo_completo_evaluaciones_{datetime.now().strftime('%Y%m%d_%H%M')}.json"
-    return Response(
-        content=contenido,
-        media_type="application/json",
-        headers={"Content-Disposition": f'attachment; filename="{nombre_archivo}"'},
-    )
-
 @app.get("/api/exportar-evaluaciones")
 def exportar_evaluaciones(anio: int, mes: int, request: Request):
     import openpyxl
